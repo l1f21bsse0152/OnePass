@@ -21,6 +21,7 @@ import ScreenTexture from '../../components/ScreenTexture';
 import tileDepth from '../../theme/tileDepth';
 import { useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import type { AuthStackParamList } from '../../navigation/AuthNavigator';
+import { goBackOr } from '../../navigation/backNavigation';
 
 type NavProp = NativeStackNavigationProp<AuthStackParamList, 'Register'>;
 
@@ -28,6 +29,8 @@ export default function RegisterScreen() {
   const { register } = useAuth();
   const { theme } = useTheme();
   const navigation = useNavigation<NavProp>();
+  const handleBack = () =>
+    goBackOr(navigation, () => navigation.navigate('Login'));
   const c = theme.colors;
 
   const [fullName, setFullName] = useState('');
@@ -420,7 +423,7 @@ export default function RegisterScreen() {
             <View style={styles.topBar}>
               <Pressable
                 style={styles.backButton}
-                onPress={() => navigation.goBack()}
+                onPress={handleBack}
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >

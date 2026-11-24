@@ -28,6 +28,7 @@ import { useAuth } from '../../context/AuthContext';
 import ScreenTexture from '../../components/ScreenTexture';
 import tileDepth from '../../theme/tileDepth';
 import type { AuthStackParamList } from '../../navigation/AuthNavigator';
+import { goBackOr } from '../../navigation/backNavigation';
 
 type NavProp = NativeStackNavigationProp<
   AuthStackParamList,
@@ -53,6 +54,8 @@ export default function VerifyEmailScreen() {
 
   const navigation = useNavigation<NavProp>();
   const route = useRoute<VerifyRouteProp>();
+  const handleBack = () =>
+    goBackOr(navigation, () => navigation.navigate('Login'));
 
   const { email, purpose, provider } = route.params;
   const c = theme.colors;
@@ -520,7 +523,7 @@ export default function VerifyEmailScreen() {
             <View style={styles.topBar}>
               <Pressable
                 style={styles.backButton}
-                onPress={() => navigation.goBack()}
+                onPress={handleBack}
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >
@@ -690,7 +693,7 @@ export default function VerifyEmailScreen() {
 
             <Pressable
               style={styles.footerButton}
-              onPress={() => navigation.goBack()}
+              onPress={handleBack}
               accessibilityRole="button"
             >
               <MaterialCommunityIcons

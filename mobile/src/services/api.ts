@@ -1,11 +1,19 @@
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 const TOKEN_KEY = 'onepass_auth_token';
 const USER_KEY = 'onepass_user_data';
+const REQUEST_TIMEOUT_MS = 15000;
 
-// Override this for a physical device or a deployed API.
+// Android emulators reach the host machine through 10.0.2.2.
+const defaultApiBaseUrl =
+  Platform.OS === 'android'
+    ? 'http://10.0.2.2:5000/api'
+    : 'http://localhost:5000/api';
+
+// Set this for physical devices or a deployed API.
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5000/api';
+  process.env.EXPO_PUBLIC_API_URL ?? defaultApiBaseUrl;
 export const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, '');
 
 class ApiError extends Error {
@@ -124,10 +132,17 @@ export async function apiRequest<T>(
     }
   }
 
+  const timeoutController = new AbortController();
+  const timeoutId = setTimeout(
+    () => timeoutController.abort(),
+    REQUEST_TIMEOUT_MS
+  );
+
   try {
     const response = await fetch(url, {
       ...customConfig,
       headers: requestHeaders,
+      signal: timeoutController.signal,
     });
 
     const data = await response.json().catch(() => ({}));
@@ -146,11 +161,20 @@ export async function apiRequest<T>(
       throw error;
     }
 
+    if (timeoutController.signal.aborted) {
+      throw new ApiError(
+        'The request timed out. Check the API URL and network connection.',
+        0
+      );
+    }
+
     // Network or connectivity issue
     throw new ApiError(
       error.message || 'Unable to connect to OnePass server. Check your connection.',
       0
     );
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

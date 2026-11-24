@@ -86,45 +86,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Restore session from SecureStore on startup
   useEffect(() => {
+    let cancelled = false;
+
+    async function verifySavedSession(savedToken: string) {
+      try {
+        const profileRes = await apiRequest<{
+          success: boolean;
+          data: { user: User };
+        }>('/auth/me', {
+          headers: { Authorization: `Bearer ${savedToken}` },
+        });
+
+        if (
+          cancelled ||
+          (await storage.getToken()) !== savedToken ||
+          !profileRes?.data?.user
+        ) {
+          return;
+        }
+
+        setUser(profileRes.data.user);
+        await storage.setUser(profileRes.data.user);
+      } catch (error) {
+        if (error instanceof ApiError && error.statusCode === 401) {
+          if (cancelled || (await storage.getToken()) !== savedToken) {
+            return;
+          }
+
+          await storage.removeToken();
+          await storage.removeUser();
+          if (!cancelled) {
+            setToken(null);
+            setUser(null);
+          }
+          return;
+        }
+
+        console.warn(
+          'Could not verify the saved session. Continuing with cached session.'
+        );
+      }
+    }
+
     async function restoreSession() {
       try {
         const savedToken = await storage.getToken();
         const savedUser = await storage.getUser<User>();
 
+        if (cancelled) return;
+
         if (savedToken && savedUser) {
           setToken(savedToken);
           setUser(savedUser);
-
-          // Verify token validity in background
-          try {
-            const profileRes = await apiRequest<{
-              success: boolean;
-              data: { user: User };
-            }>('/auth/me', {
-              headers: { Authorization: `Bearer ${savedToken}` },
-            });
-
-            if (profileRes?.data?.user) {
-              setUser(profileRes.data.user);
-              await storage.setUser(profileRes.data.user);
-            }
-          } catch (e: any) {
-            if (e instanceof ApiError && e.statusCode === 401) {
-              await storage.removeToken();
-              await storage.removeUser();
-              setToken(null);
-              setUser(null);
-            }
-          }
+          void verifySavedSession(savedToken);
         }
       } catch (err) {
         console.warn('Session restoration failed:', err);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     restoreSession();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {

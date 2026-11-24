@@ -161,4 +161,69 @@ export const purchaseFacilityPackage = async ({
   }
 };
 
+export const getTravelerFacilityPackages = async (travelerId) => {
+  if (!mongoose.isValidObjectId(travelerId)) {
+    throw new FacilityPackageError("Invalid user ID.", 400);
+  }
+
+  return FacilityPackageSubscription.find({ traveler: travelerId })
+    .populate("facility", "name category city")
+    .sort({ createdAt: -1 })
+    .lean();
+};
+
+export const cancelFacilityPackage = async ({
+  travelerId,
+  subscriptionId
+}) => {
+  if (process.env.NODE_ENV !== "development") {
+    throw new FacilityPackageError(
+      "Demo facility package cancellation is unavailable.",
+      404
+    );
+  }
+
+  if (!mongoose.isValidObjectId(travelerId)) {
+    throw new FacilityPackageError("Invalid user ID.", 400);
+  }
+
+  if (!mongoose.isValidObjectId(subscriptionId)) {
+    throw new FacilityPackageError("Invalid package subscription ID.", 400);
+  }
+
+  const subscription = await FacilityPackageSubscription.findOneAndUpdate(
+    {
+      _id: subscriptionId,
+      traveler: travelerId,
+      status: "active",
+      hoursRemaining: { $gt: 0 },
+      expiresAt: { $gt: new Date() }
+    },
+    { $set: { status: "revoked" } },
+    { new: true }
+  );
+
+  if (subscription) {
+    return { subscription, duplicate: false };
+  }
+
+  const existing = await FacilityPackageSubscription.findOne({
+    _id: subscriptionId,
+    traveler: travelerId
+  });
+
+  if (!existing) {
+    throw new FacilityPackageError("Active facility package not found.", 404);
+  }
+
+  if (existing.status === "revoked") {
+    return { subscription: existing, duplicate: true };
+  }
+
+  throw new FacilityPackageError(
+    "This facility package is no longer active.",
+    409
+  );
+};
+
 export { FacilityPackageError };

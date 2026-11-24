@@ -20,6 +20,7 @@ import ScreenTexture from '../components/ScreenTexture';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import type { ProfileStackParamList } from '../navigation/ProfileStackParamList';
+import { goBackOr } from '../navigation/backNavigation';
 import {
   changePasswordWithOTP,
   requestPasswordChangeOTP,
@@ -33,6 +34,8 @@ type UpdatePasswordNavigation = NativeStackNavigationProp<
 
 export default function UpdatePasswordScreen() {
   const navigation = useNavigation<UpdatePasswordNavigation>();
+  const handleBack = () =>
+    goBackOr(navigation, () => navigation.navigate('ProfileHome'));
   const { user, logout } = useAuth();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -259,7 +262,7 @@ export default function UpdatePasswordScreen() {
           <View style={styles.topBar}>
             <Pressable
               style={styles.backButton}
-              onPress={() => navigation.goBack()}
+              onPress={handleBack}
               accessibilityRole="button"
               accessibilityLabel="Back to profile"
             >

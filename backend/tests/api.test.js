@@ -14,7 +14,7 @@ describe("OnePass Backend API Suite (Sprint 1)", () => {
 
   before(async () => {
     process.env.JWT_SECRET = jwtSecret;
-    process.env.ADMIN_SIGNUP_EMAIL = "muhammadsalahuddin1414@gmail.com";
+    process.env.ADMIN_SIGNUP_EMAIL = "admin@example.test";
     server = http.createServer(app);
     await new Promise((resolve) => {
       server.listen(0, "127.0.0.1", () => {
@@ -44,6 +44,7 @@ describe("OnePass Backend API Suite (Sprint 1)", () => {
   it("BE-001: Health endpoint responds with server status", async () => {
     const res = await fetch(`${baseUrl}/api/health`);
     assert.equal(res.status, 200);
+    assert.equal(res.headers.get("ratelimit-limit"), "1000");
 
     const body = await res.json();
     assert.equal(body.success, true);
@@ -76,6 +77,14 @@ describe("OnePass Backend API Suite (Sprint 1)", () => {
     const body = await res.json();
     assert.equal(body.success, false);
     assert.equal(body.message, "Endpoint not found.");
+  });
+
+  it("uses the lower request limit for API writes", async () => {
+    const res = await fetch(`${baseUrl}/api/unknown-endpoint-path`, {
+      method: "POST"
+    });
+    assert.equal(res.status, 404);
+    assert.equal(res.headers.get("ratelimit-limit"), "200");
   });
 
   it("BE-005: Unauthorized access history request is rejected with 401", async () => {

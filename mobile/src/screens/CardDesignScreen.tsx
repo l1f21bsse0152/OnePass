@@ -21,6 +21,7 @@ import ScreenTexture from '../components/ScreenTexture';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import type { WalletStackParamList } from '../navigation/WalletStackParamList';
+import { goBackOr } from '../navigation/backNavigation';
 import { API_ORIGIN } from '../services/api';
 import {
   CARD_DESIGN_STORAGE_KEY,
@@ -88,6 +89,8 @@ const cardBubbles = [
 
 export default function CardDesignScreen() {
   const navigation = useNavigation<CardDesignNavigation>();
+  const handleBack = () =>
+    goBackOr(navigation, () => navigation.navigate('WalletHome'));
   const { user, token } = useAuth();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -647,7 +650,7 @@ export default function CardDesignScreen() {
       <View style={styles.header}>
         <Pressable
           style={styles.backButton}
-          onPress={() => navigation.goBack()}
+          onPress={handleBack}
           accessibilityRole="button"
           accessibilityLabel="Back to wallet"
         >

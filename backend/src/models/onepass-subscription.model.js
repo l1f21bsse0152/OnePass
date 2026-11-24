@@ -37,6 +37,11 @@ const onePassSubscriptionSchema = new mongoose.Schema(
       required: true,
       min: 0,
       validate: Number.isSafeInteger
+    },
+
+    idempotencyKey: {
+      type: String,
+      default: null
     }
   },
   { timestamps: true }
@@ -47,6 +52,16 @@ onePassSubscriptionSchema.index({
   status: 1,
   expiresAt: 1
 });
+
+onePassSubscriptionSchema.index(
+  { traveler: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      idempotencyKey: { $type: "string" }
+    }
+  }
+);
 
 const OnePassSubscription = mongoose.model(
   "OnePassSubscription",

@@ -5,6 +5,8 @@ import {
 } from "../services/facility.service.js";
 import {
   purchaseFacilityPackage,
+  getTravelerFacilityPackages,
+  cancelFacilityPackage,
   FacilityPackageError
 } from "../services/facility-package.service.js";
 
@@ -78,6 +80,39 @@ export const getFacility = async (req, res) => {
       success: true,
       message: "Facility retrieved successfully.",
       data: facility
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const getMyFacilityPackages = async (req, res) => {
+  try {
+    const packages = await getTravelerFacilityPackages(req.user.id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Facility package history retrieved successfully.",
+      data: { packages }
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const cancelMyFacilityPackage = async (req, res) => {
+  try {
+    const result = await cancelFacilityPackage({
+      travelerId: req.user.id,
+      subscriptionId: req.params.subscriptionId
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: result.duplicate
+        ? "This facility package was already cancelled."
+        : "Facility package cancelled. No points were refunded.",
+      data: result
     });
   } catch (error) {
     return handleError(res, error);

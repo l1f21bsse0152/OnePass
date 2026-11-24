@@ -23,6 +23,7 @@ import ScreenTexture from '../../components/ScreenTexture';
 import tileDepth from '../../theme/tileDepth';
 import { spacing, radius, typography } from '../../theme';
 import type { AuthStackParamList } from '../../navigation/AuthNavigator';
+import { goBackOr } from '../../navigation/backNavigation';
 
 type NavProp = NativeStackNavigationProp<
   AuthStackParamList,
@@ -33,6 +34,8 @@ export default function ForgotPasswordScreen() {
   const { theme } = useTheme();
   const { forgotPassword } = useAuth();
   const navigation = useNavigation<NavProp>();
+  const handleBack = () =>
+    goBackOr(navigation, () => navigation.navigate('Login'));
   const c = theme.colors;
 
   const [email, setEmail] = useState('');
@@ -272,7 +275,7 @@ export default function ForgotPasswordScreen() {
           <View style={styles.topBar}>
             <Pressable
               style={styles.backButton}
-              onPress={() => navigation.goBack()}
+              onPress={handleBack}
               accessibilityRole="button"
               accessibilityLabel="Back to sign in"
             >

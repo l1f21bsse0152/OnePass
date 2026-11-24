@@ -59,6 +59,7 @@ export default function MainTabNavigator() {
 
   return (
     <Tab.Navigator
+      backBehavior="history"
       screenOptions={({ route }) => {
         const hiddenRoute = ['Assistant', 'MonthlyHistory'].includes(route.name);
 
@@ -136,7 +137,19 @@ export default function MainTabNavigator() {
         component={ActivePassScreen}
         options={{ tabBarAccessibilityLabel: 'Scan a facility QR code' }}
       />
-      <Tab.Screen name="Wallet" component={WalletNavigator} />
+      <Tab.Screen
+        name="Wallet"
+        component={WalletNavigator}
+        listeners={({ navigation }) => ({
+          tabPress: (event) => {
+            event.preventDefault();
+            navigation.navigate('Wallet', {
+              screen: 'WalletHome',
+              initial: false,
+            });
+          },
+        })}
+      />
       <Tab.Screen name="Profile" component={ProfileNavigator} />
       <Tab.Screen
         name="Assistant"

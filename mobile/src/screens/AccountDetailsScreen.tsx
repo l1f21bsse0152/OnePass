@@ -21,6 +21,7 @@ import tileDepth from '../theme/tileDepth';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import type { ProfileStackParamList } from '../navigation/ProfileStackParamList';
+import { goBackOr } from '../navigation/backNavigation';
 import { updateProfile } from '../services/onepass';
 
 const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
@@ -28,6 +29,8 @@ const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 export default function AccountDetailsScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<ProfileStackParamList, 'AccountDetails'>>();
+  const handleBack = () =>
+    goBackOr(navigation, () => navigation.navigate('ProfileHome'));
   const { user, refreshProfile } = useAuth();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -351,7 +354,7 @@ export default function AccountDetailsScreen() {
           <View style={styles.topBar}>
             <Pressable
               style={styles.backButton}
-              onPress={() => navigation.goBack()}
+              onPress={handleBack}
               accessibilityRole="button"
               accessibilityLabel="Back to profile"
             >

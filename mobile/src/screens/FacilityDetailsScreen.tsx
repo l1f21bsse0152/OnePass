@@ -21,6 +21,7 @@ import tileDepth from '../theme/tileDepth';
 import { categoryImage } from '../theme/assetImages';
 import { useTheme } from '../context/ThemeContext';
 import type { RootStackParamList } from '../navigation/RootStackParamList';
+import { goBackOr } from '../navigation/backNavigation';
 import {
   getFacility,
   purchaseFacilityPackage,
@@ -54,6 +55,10 @@ const categoryColor = (category: string, colors: ReturnType<typeof useTheme>['th
 export default function FacilityDetailsScreen() {
   const route = useRoute<FacilityDetailsRoute>();
   const navigation = useNavigation<FacilityDetailsNavigation>();
+  const handleBack = () =>
+    goBackOr(navigation, () =>
+      navigation.navigate('MainTabs', { screen: 'Explore' })
+    );
   const { theme } = useTheme();
   const c = theme.colors;
   const [facility, setFacility] = useState<Facility | null>(null);
@@ -404,7 +409,7 @@ export default function FacilityDetailsScreen() {
       <View style={styles.header}>
         <Pressable
           style={styles.backButton}
-          onPress={() => navigation.goBack()}
+          onPress={handleBack}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >

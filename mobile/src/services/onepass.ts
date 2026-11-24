@@ -56,6 +56,19 @@ export interface PassStatus {
   }[];
 }
 
+export interface FacilityPackageSubscription {
+  _id: string;
+  facility: Pick<Facility, '_id' | 'name' | 'category' | 'city'> | null;
+  packageType: FacilityPackageType;
+  status: 'active' | 'expired' | 'depleted' | 'revoked';
+  hoursIncluded: number;
+  hoursRemaining: number;
+  pointsCost: number;
+  startsAt: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface FacilityList {
   facilities: Facility[];
   pagination: {
@@ -293,8 +306,81 @@ export async function getPassPlans() {
   return response.data.plans;
 }
 
+export async function purchaseDemoPass(
+  planId: string,
+  idempotencyKey: string
+) {
+  const response = await apiRequest<
+    ApiEnvelope<{
+      subscription: {
+        _id: string;
+        plan: string;
+        pointsRemaining: number;
+        startsAt: string;
+        expiresAt: string;
+      };
+      duplicate: boolean;
+    }>
+  >('/passes/demo-purchase', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify({ planId }),
+  });
+  return response.data;
+}
+
+export async function cancelDemoPass(subscriptionId: string) {
+  const response = await apiRequest<
+    ApiEnvelope<{
+      subscription: { _id: string; status: 'revoked' };
+      duplicate: boolean;
+    }>
+  >(`/passes/${encodeURIComponent(subscriptionId)}/cancel`, {
+    method: 'POST',
+  });
+  return response.data;
+}
+
+export async function creditDemoPoints(
+  points: number,
+  idempotencyKey: string
+) {
+  const response = await apiRequest<
+    ApiEnvelope<{
+      transaction: WalletTransaction;
+      balanceAfter: number;
+      duplicate: boolean;
+    }>
+  >('/wallet/test-credit', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify({ points, type: 'purchased' }),
+  });
+  return response.data;
+}
+
 export async function getMyPassStatus() {
   const response = await apiRequest<ApiEnvelope<PassStatus>>('/passes/me');
+  return response.data;
+}
+
+export async function getMyFacilityPackages() {
+  const response = await apiRequest<
+    ApiEnvelope<{ packages: FacilityPackageSubscription[] }>
+  >('/facilities/my-packages');
+  return response.data.packages;
+}
+
+export async function cancelFacilityPackage(subscriptionId: string) {
+  const response = await apiRequest<
+    ApiEnvelope<{
+      subscription: { _id: string; status: 'revoked' };
+      duplicate: boolean;
+    }>
+  >(
+    `/facilities/my-packages/${encodeURIComponent(subscriptionId)}/cancel`,
+    { method: 'POST' }
+  );
   return response.data;
 }
 

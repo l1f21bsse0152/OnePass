@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import {
+  Alert,
   ActivityIndicator,
   Pressable,
   ScrollView,
@@ -21,7 +22,9 @@ import ScreenTexture from '../components/ScreenTexture';
 import { useTheme } from '../context/ThemeContext';
 import type { MainTabParamList } from '../navigation/MainTabParamList';
 import type { WalletStackParamList } from '../navigation/WalletStackParamList';
+import { goBackOr } from '../navigation/backNavigation';
 import {
+  cancelDemoPass,
   getMyPassStatus,
   type PassStatus,
 } from '../services/onepass';
@@ -44,10 +47,13 @@ const remainingTime = (expiresAt: string) => {
 
 export default function ActivePassDetailsScreen() {
   const navigation = useNavigation<ActivePassNavigation>();
+  const handleBack = () =>
+    goBackOr(navigation, () => navigation.navigate('WalletHome'));
   const { theme } = useTheme();
   const c = theme.colors;
   const [status, setStatus] = useState<PassStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [cancellingPassId, setCancellingPassId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadPass = useCallback(async () => {
@@ -71,6 +77,39 @@ export default function ActivePassDetailsScreen() {
       void loadPass();
     }, [loadPass])
   );
+
+  const requestPassCancellation = (subscriptionId: string, planName: string) => {
+    if (!__DEV__) return;
+
+    Alert.alert(
+      'Cancel demo pass?',
+      `${planName} will be revoked immediately. Any remaining demo pass points will no longer be usable. No refund is issued.`,
+      [
+        { text: 'Keep pass', style: 'cancel' },
+        {
+          text: 'Cancel pass',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setCancellingPassId(subscriptionId);
+              try {
+                await cancelDemoPass(subscriptionId);
+                await loadPass();
+              } catch (requestError) {
+                setError(
+                  requestError instanceof Error
+                    ? requestError.message
+                    : 'Unable to cancel the demo pass.'
+                );
+              } finally {
+                setCancellingPassId(null);
+              }
+            })();
+          },
+        },
+      ]
+    );
+  };
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
@@ -277,6 +316,22 @@ export default function ActivePassDetailsScreen() {
       fontSize: 15,
       fontWeight: '800',
     },
+    cancelButton: {
+      minHeight: 48,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.danger,
+      backgroundColor: c.surface,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    cancelButtonText: {
+      color: c.danger,
+      fontSize: 14,
+      fontWeight: '800',
+    },
     emptyCard: {
       padding: 22,
       alignItems: 'center',
@@ -325,7 +380,7 @@ export default function ActivePassDetailsScreen() {
       <View style={styles.header}>
         <Pressable
           style={styles.backButton}
-          onPress={() => navigation.goBack()}
+          onPress={handleBack}
           accessibilityRole="button"
           accessibilityLabel="Back to wallet"
         >
@@ -386,67 +441,95 @@ export default function ActivePassDetailsScreen() {
                 );
 
                 return (
-                  <View
-                    key={subscription._id}
-                    style={styles.passShell}
-                  >
-                    <View style={styles.passCard}>
-                      <View pointerEvents="none" style={styles.passGlow} />
-                      <View pointerEvents="none" style={styles.passGlowSmall} />
-                      <View style={styles.passTop}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.eyebrow}>Active membership</Text>
-                          <Text style={styles.planName}>
-                            {subscription.plan.name}
-                          </Text>
+                  <View key={subscription._id}>
+                    <View style={styles.passShell}>
+                      <View style={styles.passCard}>
+                        <View pointerEvents="none" style={styles.passGlow} />
+                        <View pointerEvents="none" style={styles.passGlowSmall} />
+                        <View style={styles.passTop}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.eyebrow}>Active membership</Text>
+                            <Text style={styles.planName}>
+                              {subscription.plan.name}
+                            </Text>
+                          </View>
+                          <View style={styles.passIcon}>
+                            <MaterialCommunityIcons
+                              name="ticket-confirmation-outline"
+                              size={25}
+                              color="#FFFFFF"
+                            />
+                          </View>
                         </View>
-                        <View style={styles.passIcon}>
-                          <MaterialCommunityIcons
-                            name="ticket-confirmation-outline"
-                            size={25}
-                            color="#FFFFFF"
-                          />
-                        </View>
-                      </View>
 
-                      <View style={styles.pointsBlock}>
-                        <Text style={styles.pointsLabel}>
-                          Pass points remaining
-                        </Text>
-                        <Text style={styles.pointsValue}>
-                          {subscription.pointsRemaining.toLocaleString()}
-                        </Text>
-                        <View style={styles.progressTrack}>
-                          <View
-                            style={[
-                              styles.progressFill,
-                              { width: `${remainingPercent}%` },
-                            ]}
-                          />
+                        <View style={styles.pointsBlock}>
+                          <Text style={styles.pointsLabel}>
+                            Pass points remaining
+                          </Text>
+                          <Text style={styles.pointsValue}>
+                            {subscription.pointsRemaining.toLocaleString()}
+                          </Text>
+                          <View style={styles.progressTrack}>
+                            <View
+                              style={[
+                                styles.progressFill,
+                                { width: `${remainingPercent}%` },
+                              ]}
+                            />
+                          </View>
                         </View>
-                      </View>
 
-                      <View style={styles.passMetaRow}>
-                        <View>
-                          <Text style={styles.passMetaLabel}>PASS TYPE</Text>
-                          <Text style={styles.passMetaValue}>
-                            {subscription.plan.duration}
-                          </Text>
-                        </View>
-                        <View>
-                          <Text style={styles.passMetaLabel}>EXPIRES</Text>
-                          <Text style={styles.passMetaValue}>
-                            {new Date(subscription.expiresAt).toLocaleDateString()}
-                          </Text>
-                        </View>
-                        <View>
-                          <Text style={styles.passMetaLabel}>TIME LEFT</Text>
-                          <Text style={styles.passMetaValue}>
-                            {remainingTime(subscription.expiresAt)}
-                          </Text>
+                        <View style={styles.passMetaRow}>
+                          <View>
+                            <Text style={styles.passMetaLabel}>PASS TYPE</Text>
+                            <Text style={styles.passMetaValue}>
+                              {subscription.plan.duration}
+                            </Text>
+                          </View>
+                          <View>
+                            <Text style={styles.passMetaLabel}>EXPIRES</Text>
+                            <Text style={styles.passMetaValue}>
+                              {new Date(subscription.expiresAt).toLocaleDateString()}
+                            </Text>
+                          </View>
+                          <View>
+                            <Text style={styles.passMetaLabel}>TIME LEFT</Text>
+                            <Text style={styles.passMetaValue}>
+                              {remainingTime(subscription.expiresAt)}
+                            </Text>
+                          </View>
                         </View>
                       </View>
                     </View>
+                    {__DEV__ && (
+                      <Pressable
+                        style={styles.cancelButton}
+                        onPress={() =>
+                          requestPassCancellation(
+                            subscription._id,
+                            subscription.plan.name
+                          )
+                        }
+                        disabled={cancellingPassId !== null}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Cancel ${subscription.plan.name} demo pass`}
+                      >
+                        {cancellingPassId === subscription._id ? (
+                          <ActivityIndicator color={c.danger} />
+                        ) : (
+                          <>
+                            <MaterialCommunityIcons
+                              name="close-circle-outline"
+                              size={19}
+                              color={c.danger}
+                            />
+                            <Text style={styles.cancelButtonText}>
+                              Cancel demo pass
+                            </Text>
+                          </>
+                        )}
+                      </Pressable>
+                    )}
                   </View>
                 );
               })}
@@ -511,7 +594,7 @@ export default function ActivePassDetailsScreen() {
               </Text>
               <Pressable
                 style={styles.primaryButton}
-                onPress={() => navigation.goBack()}
+                onPress={handleBack}
                 accessibilityRole="button"
               >
                 <Text style={styles.primaryButtonText}>Back to wallet</Text>

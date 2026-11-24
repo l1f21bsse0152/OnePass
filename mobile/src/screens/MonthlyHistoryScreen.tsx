@@ -16,6 +16,7 @@ import ScreenTexture from '../components/ScreenTexture';
 import tileDepth from '../theme/tileDepth';
 import { useTheme } from '../context/ThemeContext';
 import type { MainTabParamList } from '../navigation/MainTabParamList';
+import { goBackOr } from '../navigation/backNavigation';
 import {
   getMonthlyHistory,
   type AccessVisit,
@@ -30,6 +31,8 @@ type MonthlyHistoryNavigation = BottomTabNavigationProp<
 
 export default function MonthlyHistoryScreen() {
   const navigation = useNavigation<MonthlyHistoryNavigation>();
+  const handleBack = () =>
+    goBackOr(navigation, () => navigation.navigate('Home'));
   const { theme } = useTheme();
   const c = theme.colors;
   const [history, setHistory] = useState<MonthlyHistory | null>(null);
@@ -164,7 +167,7 @@ export default function MonthlyHistoryScreen() {
       <View style={styles.header}>
         <Pressable
           style={styles.backButton}
-          onPress={() => navigation.goBack()}
+          onPress={handleBack}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >

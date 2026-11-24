@@ -1,7 +1,9 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Alert,
+  Easing,
   Image,
   Pressable,
   RefreshControl,
@@ -36,11 +38,15 @@ import {
 import {
   getAccessHistory,
   getAllFacilities,
+  getMyFacilityPackages,
   getMyPassStatus,
   getTransactions,
   getWallet,
   type AccessVisit,
   type Facility,
+  type FacilityPackageType,
+  type FacilityPackageSubscription,
+  type PassStatus,
   type WalletBalance,
   type WalletTransaction,
 } from '../services/onepass';
@@ -65,18 +71,34 @@ export default function HomeScreen() {
   const { theme, isDark, toggleTheme } = useTheme();
   const navigation = useNavigation<HomeNavigation>();
   const c = theme.colors;
+  const packageAccents = {
+    weekly: isDark ? '#55D98A' : '#168A55',
+    monthly: isDark ? '#66D6E4' : c.primaryDark,
+  };
+  const packageCardColors = {
+    weekly: isDark ? '#173C2A' : '#DDF6E8',
+    monthly: isDark ? '#18344B' : '#E1F0FC',
+  };
 
   const [wallet, setWallet] = useState<WalletBalance | null>(null);
   const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [facilitySubscriptions, setFacilitySubscriptions] = useState<
+    FacilityPackageSubscription[]
+  >([]);
   const [visits, setVisits] = useState<AccessVisit[]>([]);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
-  const [hasActivePass, setHasActivePass] = useState(false);
+  const [passStatus, setPassStatus] = useState<PassStatus | null>(null);
   const [homeCardDesign, setHomeCardDesign] =
     useState<CardDesignSelection>(DEFAULT_CARD_DESIGN);
   const [cardDesignError, setCardDesignError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [expandedPackageType, setExpandedPackageType] =
+    useState<FacilityPackageType | null>(null);
+  const [facilitiesExpanded, setFacilitiesExpanded] = useState(true);
+  const [facilityTickerWidth, setFacilityTickerWidth] = useState(0);
+  const facilityTickerX = useRef(new Animated.Value(0)).current;
 
   const loadHome = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -89,6 +111,7 @@ export default function HomeScreen() {
       getTransactions(),
       getAccessHistory(),
       getMyPassStatus(),
+      getMyFacilityPackages(),
     ]);
 
     const nextErrors: string[] = [];
@@ -137,12 +160,32 @@ export default function HomeScreen() {
     }
 
     if (results[4].status === 'fulfilled') {
-      setHasActivePass(results[4].value.hasActivePass);
+      setPassStatus(results[4].value);
     } else {
+      setPassStatus(null);
       nextErrors.push(
         results[4].reason instanceof Error
           ? results[4].reason.message
           : 'Unable to load your OnePass pass status.'
+      );
+    }
+
+    if (results[5].status === 'fulfilled') {
+      const now = Date.now();
+      setFacilitySubscriptions(
+        results[5].value.filter(
+          (subscription) =>
+            subscription.status === 'active' &&
+            subscription.hoursRemaining > 0 &&
+            new Date(subscription.expiresAt).getTime() > now
+        )
+      );
+    } else {
+      setFacilitySubscriptions([]);
+      nextErrors.push(
+        results[5].reason instanceof Error
+          ? results[5].reason.message
+          : 'Unable to load your active facility packages.'
       );
     }
 
@@ -228,6 +271,41 @@ export default function HomeScreen() {
       ),
     [facilities]
   );
+  const visibleFacilityPackages = useMemo(
+    () =>
+      facilityPackages.filter(
+        (facilityPackage) =>
+          facilityPackage.packageType === expandedPackageType
+      ),
+    [expandedPackageType, facilityPackages]
+  );
+
+  useEffect(() => {
+    if (
+      !facilitiesExpanded ||
+      facilities.length === 0 ||
+      facilityTickerWidth === 0
+    ) {
+      return undefined;
+    }
+
+    facilityTickerX.setValue(0);
+    const ticker = Animated.loop(
+      Animated.timing(facilityTickerX, {
+        toValue: -facilityTickerWidth,
+        duration: Math.max(30000, facilityTickerWidth * 45),
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    ticker.start();
+    return () => ticker.stop();
+  }, [
+    facilities.length,
+    facilitiesExpanded,
+    facilityTickerWidth,
+    facilityTickerX,
+  ]);
 
   const firstName = user?.fullName?.trim().split(/\s+/)[0] || 'there';
   const homeCardSkin = getCardSkin(homeCardDesign.skinId);
@@ -426,38 +504,40 @@ export default function HomeScreen() {
     },
     sectionTitle: { color: c.text, fontSize: 20, fontWeight: '700' },
     sectionLink: { color: c.primaryDark, fontSize: 14, fontWeight: '600' },
-    actionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+    actionGrid: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingBottom: 4,
+    },
     actionCard: {
-      width: '31%',
-      minHeight: 98,
-      flexGrow: 1,
-      flexBasis: '31%',
-      alignItems: 'stretch',
-      justifyContent: 'space-between',
+      minHeight: 43,
+      flexDirection: 'row',
+      flexShrink: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.border,
-      borderRadius: 20,
-      padding: 12,
+      borderRadius: 16,
+      paddingHorizontal: 11,
+      paddingVertical: 7,
       shadowColor: '#0F172A',
       shadowOpacity: 0.05,
-      shadowRadius: 16,
+      shadowRadius: 12,
       shadowOffset: { width: 0, height: 4 },
       elevation: 2,
       ...tileDepth,
     },
+    actionCardDisabled: { opacity: 0.5 },
     actionIconCircle: {
-      width: 36,
-      height: 36,
-      borderRadius: 13,
+      width: 27,
+      height: 27,
+      borderRadius: 9,
       backgroundColor: c.primarySoft,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    actionCardHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
     },
     actionBadge: {
       color: c.warning,
@@ -470,11 +550,7 @@ export default function HomeScreen() {
       textTransform: 'uppercase',
       letterSpacing: 0.4,
     },
-    actionTitle: {
-      color: c.text,
-      fontSize: 13,
-      fontWeight: '600',
-    },
+    actionTitle: { color: c.text, fontSize: 12, fontWeight: '700' },
     actionStatus: {
       color: c.textSecondary,
       fontSize: 10,
@@ -540,6 +616,34 @@ export default function HomeScreen() {
       elevation: 3,
     },
     passButtonText: { color: c.onSuccessAction, fontSize: 14, fontWeight: '700' },
+    activePackageCard: {
+      backgroundColor: c.surface,
+      borderColor: c.primary + '55',
+      borderWidth: 1,
+      borderRadius: 18,
+      padding: 14,
+      gap: 7,
+      ...tileDepth,
+    },
+    activePackageHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    activePackageLabel: {
+      color: c.primaryDark,
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+    },
+    activePackageName: { color: c.text, fontSize: 16, fontWeight: '800' },
+    activePackageMeta: {
+      color: c.textSecondary,
+      fontSize: 13,
+      lineHeight: 18,
+    },
     recommendation: {
       backgroundColor: c.surface,
       borderWidth: 1,
@@ -596,116 +700,209 @@ export default function HomeScreen() {
       fontSize: 12,
       fontWeight: '700',
     },
-    facilityScroller: { gap: 12, paddingBottom: 4 },
-    facilityCard: {
-      width: 230,
+    facilitySectionToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    facilityTickerViewport: { overflow: 'hidden' },
+    facilityTickerTrack: { flexDirection: 'row' },
+    facilityTickerGroup: {
+      flexDirection: 'row',
+      gap: 10,
+      paddingRight: 10,
+    },
+    facilityTickerCard: {
+      width: 270,
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.border,
       borderRadius: 20,
+      overflow: 'hidden',
       shadowColor: '#0F172A',
       shadowOpacity: 0.05,
-      shadowRadius: 14,
+      shadowRadius: 12,
       shadowOffset: { width: 0, height: 4 },
       elevation: 2,
       ...tileDepth,
     },
-    facilityImage: {
-      height: 94,
+    facilityTickerImage: {
+      height: 128,
       backgroundColor: c.surfaceSecondary,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
     },
-    facilityPhoto: {
+    facilityTickerPhoto: {
       width: '100%',
       height: '100%',
     },
-    facilityBody: { padding: 12 },
-    facilityName: {
-      color: c.text,
-      fontSize: 14,
-      fontWeight: '700',
-      marginBottom: 6,
-    },
-    facilityMeta: { color: c.textSecondary, fontSize: 12, lineHeight: 18 },
-    facilityCardFooter: {
+    facilityTickerBody: { padding: 13 },
+    facilityTickerCardHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      marginTop: 12,
+      gap: 10,
     },
-    facilityPoints: { color: c.primaryDark, fontSize: 13, fontWeight: '700' },
-    facilityArrow: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      backgroundColor: c.primarySoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    packageScroller: { gap: 12, paddingBottom: 4 },
-    packageCard: {
-      width: 258,
-      padding: 14,
-      borderRadius: 19,
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.border,
-      ...tileDepth,
-    },
-    packageCardHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-    },
-    packageIcon: {
+    facilityTickerIcon: {
       width: 38,
       height: 38,
       borderRadius: 13,
+      backgroundColor: c.primarySoft,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: c.primarySoft,
     },
-    packageTag: {
-      color: c.primaryDark,
-      backgroundColor: c.primarySoft,
-      borderRadius: 12,
-      paddingHorizontal: 9,
-      paddingVertical: 5,
-      fontSize: 11,
-      fontWeight: '800',
-      textTransform: 'capitalize',
-    },
-    packageFacilityName: {
+    facilityTickerCopy: { flex: 1, minWidth: 0 },
+    facilityName: {
       color: c.text,
-      fontSize: 15,
+      fontSize: 16,
       fontWeight: '800',
-      marginTop: 13,
     },
-    packageFacilityMeta: {
+    facilityMeta: {
       color: c.textSecondary,
       fontSize: 12,
-      marginTop: 4,
-      textTransform: 'capitalize',
+      lineHeight: 17,
+      marginTop: 3,
     },
-    packageTerms: {
-      color: c.textSecondary,
-      fontSize: 12,
-      marginTop: 12,
-    },
-    packagePriceRow: {
+    facilityTickerFooter: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginTop: 13,
-      paddingTop: 11,
+      marginTop: 11,
+      paddingTop: 9,
       borderTopWidth: 1,
       borderTopColor: c.border,
     },
-    packagePrice: { color: c.primaryDark, fontSize: 15, fontWeight: '800' },
+    facilityPoints: {
+      color: c.primaryDark,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+    packageAccordionRow: { flexDirection: 'row', gap: 10 },
+    packageAccordion: {
+      flex: 1,
+      minHeight: 74,
+      padding: 12,
+      borderRadius: 16,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      justifyContent: 'space-between',
+      ...tileDepth,
+    },
+    packageAccordionTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    packageAccordionIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    packageAccordionTitle: {
+      color: c.text,
+      fontSize: 14,
+      fontWeight: '800',
+      marginTop: 7,
+    },
+    packageAccordionCount: {
+      color: c.textSecondary,
+      fontSize: 11,
+      marginTop: 2,
+    },
+    packageCards: { gap: 12 },
+    packageCard: {
+      padding: 17,
+      borderRadius: 18,
+      backgroundColor: isDark ? '#202124' : c.surface,
+      borderWidth: 1,
+      marginBottom: 2,
+      ...tileDepth,
+    },
+    packageBrandRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    packageBrandIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    packageBrand: {
+      flex: 1,
+      color: c.text,
+      fontSize: 14,
+      fontWeight: '900',
+      letterSpacing: 0.2,
+    },
+    packageType: {
+      fontSize: 10,
+      fontWeight: '800',
+      textTransform: 'uppercase',
+      letterSpacing: 0.7,
+    },
+    packageTitle: {
+      fontSize: 26,
+      lineHeight: 32,
+      fontWeight: '900',
+      marginTop: 16,
+    },
+    packageSubtitle: {
+      color: c.text,
+      fontSize: 17,
+      lineHeight: 23,
+      fontWeight: '800',
+      marginTop: 5,
+    },
+    packagePrice: {
+      color: c.text,
+      fontSize: 20,
+      lineHeight: 26,
+      fontWeight: '900',
+      marginTop: 10,
+    },
+    packagePriceUnit: {
+      color: isDark ? '#B8BDC5' : c.textSecondary,
+      fontWeight: '700',
+    },
+    packageDivider: {
+      height: 1,
+      backgroundColor: isDark ? '#44474C' : c.border,
+      marginVertical: 17,
+    },
+    packageBenefits: { gap: 7, marginBottom: 18 },
+    packageBenefit: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
+    },
+    packageBenefitBullet: {
+      color: c.text,
+      fontSize: 18,
+      lineHeight: 23,
+      fontWeight: '800',
+    },
+    packageBenefitText: {
+      flex: 1,
+      color: c.text,
+      fontSize: 15,
+      lineHeight: 22,
+    },
+    packageAction: {
+      minHeight: 49,
+      borderRadius: 26,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 16,
+    },
+    packageActionText: {
+      color: isDark ? '#07130B' : '#FFFFFF',
+      fontSize: 15,
+      fontWeight: '900',
+      textAlign: 'center',
+    },
     activityCard: {
       backgroundColor: c.surface,
       borderWidth: 1,
@@ -759,18 +956,24 @@ export default function HomeScreen() {
     errorText: { color: c.danger, fontSize: 13, lineHeight: 18 },
   });
 
-  const showTopUpNotice = () =>
-    Alert.alert(
-      'Top-up unavailable',
-      'Point purchases are not enabled yet. You can spend your available points on facility access or facility packages.'
-    );
-
   const shortcuts: {
     label: string;
     icon: IconName;
     action: () => void;
     accent: string;
+    disabled?: boolean;
   }[] = [
+    {
+      label: 'Top Up Points',
+      icon: 'wallet-plus-outline',
+      action: () =>
+        navigation.navigate('Wallet', {
+          screen: 'AddPoints',
+          initial: false,
+        }),
+      accent: c.success,
+      disabled: !__DEV__,
+    },
     {
       label: 'Discover Facilities',
       icon: 'map-search-outline',
@@ -804,6 +1007,59 @@ export default function HomeScreen() {
       month: 'short',
       day: 'numeric',
     });
+
+  const renderFacilityTickerCards = () =>
+    facilities.map((facility) => (
+      <Pressable
+        key={facility._id}
+        style={styles.facilityTickerCard}
+        onPress={() =>
+          navigation.navigate('FacilityDetails', {
+            facilityId: facility._id,
+          })
+        }
+        accessibilityRole="button"
+        accessibilityLabel={`${facility.name}, ${facility.category}, ${facility.city}`}
+      >
+        <View style={styles.facilityTickerImage}>
+          <Image
+            source={categoryImage(facility.category, facility.name)}
+            resizeMode="cover"
+            style={styles.facilityTickerPhoto}
+          />
+        </View>
+        <View style={styles.facilityTickerBody}>
+          <View style={styles.facilityTickerCardHeader}>
+            <View style={styles.facilityTickerCopy}>
+              <Text style={styles.facilityName} numberOfLines={1}>
+                {facility.name}
+              </Text>
+              <Text style={styles.facilityMeta} numberOfLines={1}>
+                {facility.category} · {facility.city}
+              </Text>
+            </View>
+            <View style={styles.facilityTickerIcon}>
+              <MaterialCommunityIcons
+                name={categoryIcon(facility.category)}
+                size={21}
+                color={c.primaryDark}
+              />
+            </View>
+          </View>
+          <View style={styles.facilityTickerFooter}>
+            <Text style={styles.facilityPoints}>
+              {(facility.pointsPerHour ?? facility.pointsPerVisit).toLocaleString()}
+              {' '}points/hour
+            </Text>
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={20}
+              color={c.primaryDark}
+            />
+          </View>
+        </View>
+      </Pressable>
+    ));
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -1011,214 +1267,407 @@ export default function HomeScreen() {
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Quick Actions</Text>
-            <View style={styles.actionGrid}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.actionGrid}
+            >
               {shortcuts.map((shortcut) => (
                 <Pressable
                   key={shortcut.label}
-                  style={styles.actionCard}
+                  style={[
+                    styles.actionCard,
+                    shortcut.disabled && styles.actionCardDisabled,
+                  ]}
                   onPress={shortcut.action}
+                  disabled={shortcut.disabled}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled: shortcut.disabled ?? false }}
                 >
-                  <View style={styles.actionCardHeader}>
-                    <View
-                      style={[
-                        styles.actionIconCircle,
-                        { backgroundColor: `${shortcut.accent}18` },
-                      ]}
-                    >
-                      <MaterialCommunityIcons
-                        name={shortcut.icon}
-                        size={21}
-                        color={shortcut.accent}
-                      />
-                    </View>
+                  <View
+                    style={[
+                      styles.actionIconCircle,
+                      { backgroundColor: `${shortcut.accent}18` },
+                    ]}
+                  >
                     <MaterialCommunityIcons
-                      name="arrow-top-right"
-                      size={16}
-                      color={c.textSecondary}
+                      name={shortcut.icon}
+                      size={17}
+                      color={shortcut.accent}
                     />
                   </View>
-                  <View>
-                    <Text style={styles.actionTitle}>{shortcut.label}</Text>
-                  </View>
+                  <Text style={styles.actionTitle} numberOfLines={1}>
+                    {shortcut.label}
+                  </Text>
                 </Pressable>
               ))}
-            </View>
+            </ScrollView>
           </View>
-
-          {hasActivePass && <View style={styles.passCard}>
-            <View style={styles.passHeader}>
-              <View style={styles.passStatusWrap}>
-                <MaterialCommunityIcons
-                  name="check-circle"
-                  size={16}
-                  color={c.success}
-                />
-                <Text style={styles.passLabel}>PASS ACCESS</Text>
-              </View>
-              <Text style={styles.passTag}>Ready to use</Text>
-            </View>
-            <View>
-              <Text style={styles.passTitle}>OnePass facility access</Text>
-              <Text style={styles.passDescription}>
-                Scan a facility QR token to check the visit cost and confirm
-                access.
-              </Text>
-            </View>
-            <Pressable
-              style={styles.passButton}
-              onPress={() => navigation.navigate('Scan')}
-              accessibilityRole="button"
-            >
-              <MaterialCommunityIcons
-                name="qrcode-scan"
-                size={18}
-                color={c.onSuccessAction}
-              />
-              <Text style={styles.passButtonText}>Open Pass</Text>
-            </Pressable>
-          </View>}
 
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Available Facilities</Text>
-              <Pressable onPress={() => navigation.navigate('Explore')}>
-                <Text style={styles.sectionLink}>View All</Text>
+              <Text style={styles.sectionTitle}>Your active passes</Text>
+              <Pressable
+                onPress={() =>
+                  navigation.navigate('Wallet', {
+                    screen: 'MyPackages',
+                    initial: false,
+                  })
+                }
+                accessibilityRole="button"
+              >
+                <Text style={styles.sectionLink}>View all</Text>
               </Pressable>
             </View>
-            {loading && facilities.length === 0 ? (
+            {loading &&
+            !passStatus?.hasActivePass &&
+            facilitySubscriptions.length === 0 ? (
               <View style={styles.loading}>
                 <ActivityIndicator color={c.primaryDark} />
               </View>
-            ) : facilities.length === 0 ? (
+            ) : !passStatus?.hasActivePass &&
+              facilitySubscriptions.length === 0 ? (
               <Text style={styles.empty}>
-                No active facilities are available right now.
+                No active OnePass passes or facility packages.
               </Text>
             ) : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.facilityScroller}
-              >
-                {facilities.slice(0, 6).map((facility) => (
+              <>
+                {passStatus?.subscriptions.slice(0, 2).map((subscription) => (
+                  <View key={subscription._id} style={styles.passCard}>
+                    <View style={styles.passHeader}>
+                      <View style={styles.passStatusWrap}>
+                        <MaterialCommunityIcons
+                          name="check-circle"
+                          size={16}
+                          color={c.success}
+                        />
+                        <Text style={styles.passLabel}>ACTIVE ONEPASS</Text>
+                      </View>
+                      <Text style={styles.passTag}>
+                        {subscription.plan.duration}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={styles.passTitle}>
+                        {subscription.plan.name}
+                      </Text>
+                      <Text style={styles.passDescription}>
+                        {subscription.pointsRemaining.toLocaleString()} pass
+                        points remaining · expires{' '}
+                        {new Date(subscription.expiresAt).toLocaleDateString()}
+                      </Text>
+                    </View>
+                    <Pressable
+                      style={styles.passButton}
+                      onPress={() =>
+                        navigation.navigate('Wallet', {
+                          screen: 'ActivePass',
+                          initial: false,
+                        })
+                      }
+                      accessibilityRole="button"
+                    >
+                      <MaterialCommunityIcons
+                        name="ticket-confirmation-outline"
+                        size={18}
+                        color={c.onSuccessAction}
+                      />
+                      <Text style={styles.passButtonText}>View pass details</Text>
+                    </Pressable>
+                  </View>
+                ))}
+                {facilitySubscriptions.slice(0, 3).map((subscription) => (
+                  <View
+                    key={subscription._id}
+                    style={styles.activePackageCard}
+                  >
+                    <View style={styles.activePackageHeader}>
+                      <Text style={styles.activePackageLabel}>
+                        Active facility package
+                      </Text>
+                      <Text style={styles.passTag}>
+                        {subscription.packageType}
+                      </Text>
+                    </View>
+                    <Text style={styles.activePackageName}>
+                      {subscription.facility?.name ?? 'Facility unavailable'}
+                    </Text>
+                    <Text style={styles.activePackageMeta}>
+                      {subscription.hoursRemaining} of{' '}
+                      {subscription.hoursIncluded} hours remaining · expires{' '}
+                      {new Date(subscription.expiresAt).toLocaleDateString()}
+                    </Text>
+                    <Pressable
+                      onPress={() =>
+                        navigation.navigate('Wallet', {
+                          screen: 'MyPackages',
+                          initial: false,
+                        })
+                      }
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.sectionLink}>Manage package</Text>
+                    </Pressable>
+                  </View>
+                ))}
+                {(passStatus?.subscriptions.length ?? 0) > 2 ||
+                facilitySubscriptions.length > 3 ? (
                   <Pressable
-                    key={facility._id}
-                    style={styles.facilityCard}
                     onPress={() =>
-                      navigation.navigate('FacilityDetails', {
-                        facilityId: facility._id,
+                      navigation.navigate('Wallet', {
+                        screen: 'MyPackages',
+                        initial: false,
                       })
                     }
                     accessibilityRole="button"
                   >
-                    <View style={styles.facilityImage}>
-                      <Image
-                        source={categoryImage(facility.category, facility.name)}
-                        resizeMode="cover"
-                        style={styles.facilityPhoto}
-                      />
-                    </View>
-                    <View style={styles.facilityBody}>
-                      <Text style={styles.facilityName} numberOfLines={1}>
-                        {facility.name}
-                      </Text>
-                      <Text style={styles.facilityMeta} numberOfLines={1}>
-                        {facility.category} · {facility.city}
-                      </Text>
-                      <View style={styles.facilityCardFooter}>
-                        <Text style={styles.facilityPoints}>
-                          {(facility.pointsPerHour ?? facility.pointsPerVisit)
-                            .toLocaleString()} points/hour
-                        </Text>
-                        <View style={styles.facilityArrow}>
-                          <MaterialCommunityIcons
-                            name="chevron-right"
-                            size={20}
-                            color={c.primaryDark}
-                          />
-                        </View>
-                      </View>
-                    </View>
+                    <Text style={styles.sectionLink}>
+                      See all active passes and packages
+                    </Text>
                   </Pressable>
-                ))}
-              </ScrollView>
+                ) : null}
+              </>
             )}
           </View>
 
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Facility Packages</Text>
-              <Pressable onPress={() => navigation.navigate('Explore')}>
-                <Text style={styles.sectionLink}>Browse facilities</Text>
+              <Pressable
+                style={styles.facilitySectionToggle}
+                onPress={() => setFacilitiesExpanded((expanded) => !expanded)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: facilitiesExpanded }}
+              >
+                <Text style={styles.sectionTitle}>Available Facilities</Text>
+                <MaterialCommunityIcons
+                  name={facilitiesExpanded ? 'chevron-up' : 'chevron-down'}
+                  size={21}
+                  color={c.textSecondary}
+                />
+              </Pressable>
+              <Pressable
+                onPress={() => navigation.navigate('Explore')}
+                accessibilityRole="button"
+              >
+                <Text style={styles.sectionLink}>View All</Text>
               </Pressable>
             </View>
-            {loading && facilities.length === 0 ? (
-              <View style={styles.loading}>
-                <ActivityIndicator color={c.primaryDark} />
-              </View>
-            ) : facilityPackages.length === 0 ? (
-              <Text style={styles.empty}>
-                No facility packages are available right now.
-              </Text>
-            ) : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.packageScroller}
-              >
-                {facilityPackages.map(
-                  ({
-                    facility,
-                    packageType,
-                    pointsCost,
-                    hoursIncluded,
-                    durationDays,
-                  }) => (
-                    <Pressable
-                      key={`${facility._id}-${packageType}`}
-                      style={styles.packageCard}
-                      onPress={() =>
-                        navigation.navigate('FacilityDetails', {
-                          facilityId: facility._id,
-                        })
+            {facilitiesExpanded ? (
+              loading && facilities.length === 0 ? (
+                <View style={styles.loading}>
+                  <ActivityIndicator color={c.primaryDark} />
+                </View>
+              ) : facilities.length === 0 ? (
+                <Text style={styles.empty}>
+                  No active facilities are available right now.
+                </Text>
+              ) : (
+                <View style={styles.facilityTickerViewport}>
+                  <Animated.View
+                    style={[
+                      styles.facilityTickerTrack,
+                      { transform: [{ translateX: facilityTickerX }] },
+                    ]}
+                  >
+                    <View
+                      style={styles.facilityTickerGroup}
+                      onLayout={({ nativeEvent }) =>
+                        setFacilityTickerWidth(nativeEvent.layout.width)
                       }
-                      accessibilityRole="button"
-                      accessibilityLabel={`${packageType} package at ${facility.name}`}
                     >
-                      <View style={styles.packageCardHeader}>
-                        <View style={styles.packageIcon}>
-                          <MaterialCommunityIcons
-                            name="package-variant-closed"
-                            size={20}
-                            color={c.primaryDark}
-                          />
-                        </View>
-                        <Text style={styles.packageTag}>{packageType}</Text>
-                      </View>
-                      <Text style={styles.packageFacilityName} numberOfLines={1}>
-                        {facility.name}
-                      </Text>
-                      <Text style={styles.packageFacilityMeta} numberOfLines={1}>
-                        {facility.category} · {facility.city}
-                      </Text>
-                      <Text style={styles.packageTerms}>
-                        {hoursIncluded} hours · {durationDays} days
-                      </Text>
-                      <View style={styles.packagePriceRow}>
-                        <Text style={styles.packagePrice}>
-                          {pointsCost.toLocaleString()} points
-                        </Text>
+                      {renderFacilityTickerCards()}
+                    </View>
+                    <View
+                      style={styles.facilityTickerGroup}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      {renderFacilityTickerCards()}
+                    </View>
+                  </Animated.View>
+                </View>
+              )
+            ) : null}
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Packages</Text>
+            <View style={styles.packageAccordionRow}>
+              {(
+                [
+                  {
+                    packageType: 'weekly',
+                    label: 'Weekly',
+                    icon: 'calendar-week',
+                  },
+                  {
+                    packageType: 'monthly',
+                    label: 'Monthly',
+                    icon: 'calendar-month',
+                  },
+                ] as const
+              ).map(({ packageType, label, icon }) => {
+                const packagesForType = facilityPackages.filter(
+                  (item) => item.packageType === packageType
+                );
+                const expanded = expandedPackageType === packageType;
+                const accent = packageAccents[packageType];
+                return (
+                  <Pressable
+                    key={packageType}
+                    style={[
+                      styles.packageAccordion,
+                      expanded && {
+                        borderColor: accent,
+                        borderWidth: 2,
+                      },
+                    ]}
+                    onPress={() =>
+                      setExpandedPackageType((current) =>
+                        current === packageType ? null : packageType
+                      )
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`${label} packages`}
+                    accessibilityState={{ expanded }}
+                  >
+                    <View style={styles.packageAccordionTop}>
+                      <View
+                        style={[
+                          styles.packageAccordionIcon,
+                          { backgroundColor: `${accent}20` },
+                        ]}
+                      >
                         <MaterialCommunityIcons
-                          name="chevron-right"
-                          size={20}
-                          color={c.primaryDark}
+                          name={icon}
+                          size={19}
+                          color={accent}
                         />
                       </View>
-                    </Pressable>
+                      <MaterialCommunityIcons
+                        name={expanded ? 'chevron-up' : 'chevron-down'}
+                        size={20}
+                        color={expanded ? accent : c.textSecondary}
+                      />
+                    </View>
+                    <Text style={styles.packageAccordionTitle}>{label}</Text>
+                    <Text style={styles.packageAccordionCount}>
+                      {packagesForType.length} available
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {expandedPackageType ? (
+              <View style={styles.packageCards}>
+                {loading && facilities.length === 0 ? (
+                  <View style={styles.loading}>
+                    <ActivityIndicator color={c.primaryDark} />
+                  </View>
+                ) : visibleFacilityPackages.length === 0 ? (
+                  <Text style={styles.empty}>
+                    No {expandedPackageType} facility packages are available
+                    right now.
+                  </Text>
+                ) : (
+                  visibleFacilityPackages.map(
+                    ({
+                      facility,
+                      packageType,
+                      pointsCost,
+                      hoursIncluded,
+                      durationDays,
+                    }) => {
+                      const accent = packageAccents[packageType];
+                      return (
+                        <Pressable
+                          key={`${facility._id}-${packageType}`}
+                          style={[
+                            styles.packageCard,
+                            {
+                              backgroundColor: packageCardColors[packageType],
+                              borderColor: `${accent}55`,
+                            },
+                          ]}
+                          onPress={() =>
+                            navigation.navigate('FacilityDetails', {
+                              facilityId: facility._id,
+                            })
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={`${packageType} package at ${facility.name}`}
+                        >
+                          <View style={styles.packageBrandRow}>
+                            <View
+                              style={[
+                                styles.packageBrandIcon,
+                                { backgroundColor: `${accent}24` },
+                              ]}
+                            >
+                              <MaterialCommunityIcons
+                                name="infinity"
+                                size={20}
+                                color={accent}
+                              />
+                            </View>
+                            <Text style={styles.packageBrand}>OnePass</Text>
+                            <Text
+                              style={[styles.packageType, { color: accent }]}
+                            >
+                              Facility package
+                            </Text>
+                          </View>
+                          <Text
+                            style={[styles.packageTitle, { color: accent }]}
+                          >
+                            {packageType === 'weekly' ? 'Weekly' : 'Monthly'}
+                          </Text>
+                          <Text style={styles.packageSubtitle}>
+                            {facility.name}
+                          </Text>
+                          <Text style={styles.packagePrice}>
+                            {pointsCost.toLocaleString()} points
+                            <Text style={styles.packagePriceUnit}>
+                              {' '}
+                              / {durationDays} days
+                            </Text>
+                          </Text>
+                          <View style={styles.packageDivider} />
+                          <View style={styles.packageBenefits}>
+                            <View style={styles.packageBenefit}>
+                              <Text style={styles.packageBenefitBullet}>
+                                •
+                              </Text>
+                              <Text style={styles.packageBenefitText}>
+                                {hoursIncluded} hours of facility access
+                              </Text>
+                            </View>
+                            <View style={styles.packageBenefit}>
+                              <Text style={styles.packageBenefitBullet}>
+                                •
+                              </Text>
+                              <Text style={styles.packageBenefitText}>
+                                {facility.category} · {facility.city}
+                              </Text>
+                            </View>
+                          </View>
+                          <View
+                            style={[
+                              styles.packageAction,
+                              { backgroundColor: accent },
+                            ]}
+                          >
+                            <Text style={styles.packageActionText}>
+                              View facility details
+                            </Text>
+                          </View>
+                        </Pressable>
+                      );
+                    }
                   )
                 )}
-              </ScrollView>
-            )}
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.section}>

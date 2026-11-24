@@ -23,10 +23,9 @@ app.use(cors());
 app.use(morgan("dev"));
 app.use(express.json());
 
-// Global API rate limiter
-const apiLimiter = rateLimit({
+const createApiLimiter = (max) => rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 200,
+  max,
   skip: (req) => req.originalUrl.startsWith("/api/demo/"),
   standardHeaders: true,
   legacyHeaders: false,
@@ -36,7 +35,16 @@ const apiLimiter = rateLimit({
   }
 });
 
-app.use("/api", apiLimiter);
+const apiReadLimiter = createApiLimiter(1000);
+const apiWriteLimiter = createApiLimiter(200);
+
+app.use("/api", (req, res, next) => {
+  const limiter =
+    req.method === "GET" || req.method === "HEAD"
+      ? apiReadLimiter
+      : apiWriteLimiter;
+  return limiter(req, res, next);
+});
 
 app.get("/", (req, res) => {
   res.json({
