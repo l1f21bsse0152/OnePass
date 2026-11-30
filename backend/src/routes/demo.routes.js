@@ -84,6 +84,15 @@ const syncAdminOverview = () => {
 
 const getFacility = (id) => data.facilities.find((facility) => facility._id === id);
 
+const getFacilityQrHistory = (facility) => {
+  if (!Array.isArray(facility.qrHistory)) {
+    facility.qrHistory = facility.activeQr
+      ? [{ ...facility.activeQr, status: "active", token: null }]
+      : [];
+  }
+  return facility.qrHistory;
+};
+
 router.get("/dashboard/admin/overview", (_req, res) =>
   respond(res, data.adminOverview)
 );
@@ -218,16 +227,73 @@ router.patch("/dashboard/facility/facilities/:facilityId", (req, res) => {
   return respond(res, facility);
 });
 
+router.get("/facility-qr/:facilityId", (req, res) => {
+  const facility = getFacility(req.params.facilityId);
+  if (!facility || facility.owner?.email !== "jordan@example.test") {
+    return res.status(404).json({ success: false, message: "Demo facility not found." });
+  }
+
+  const history = getFacilityQrHistory(facility);
+  const { page, limit, start } = getPage(req.query);
+  const activeQr = history.find((record) => record.status === "active");
+  return respond(res, {
+    activeQr: activeQr
+      ? {
+          id: activeQr.id,
+          status: activeQr.status,
+          createdAt: activeQr.createdAt,
+          expiresAt: activeQr.expiresAt || null,
+          token: activeQr.token
+        }
+      : null,
+    history: {
+      items: history
+        .slice()
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+        .slice(start, start + limit)
+        .map(({ id, status, createdAt, expiresAt }) => ({
+          id,
+          status,
+          createdAt,
+          expiresAt: expiresAt || null
+        })),
+      pagination: {
+        page,
+        limit,
+        total: history.length,
+        totalPages: Math.ceil(history.length / limit)
+      }
+    }
+  });
+});
+
 router.post("/facility-qr/generate", (req, res) => {
   const facility = getFacility(req.body?.facilityId);
   if (!facility || facility.owner?.email !== "jordan@example.test") {
     return res.status(404).json({ success: false, message: "Demo facility not found." });
   }
+
+  const history = getFacilityQrHistory(facility);
+  history.forEach((record) => {
+    if (record.status === "active") {
+      record.status = "revoked";
+      delete record.token;
+    }
+  });
   const createdAt = new Date().toISOString();
-  facility.activeQr = { id: `demo-qr-${randomUUID()}`, createdAt };
+  const qr = {
+    id: `demo-qr-${randomUUID()}`,
+    status: "active",
+    createdAt,
+    expiresAt: null,
+    token: `onepass-demo-qr-${randomUUID()}`
+  };
+  history.unshift(qr);
+  facility.activeQr = { id: qr.id, createdAt };
+  syncAdminOverview();
   return respond(res, {
-    token: `onepass-demo-qr-${randomUUID()}`,
-    qr: { createdAt }
+    token: qr.token,
+    qr: { id: qr.id, status: qr.status, createdAt, expiresAt: null }
   });
 });
 

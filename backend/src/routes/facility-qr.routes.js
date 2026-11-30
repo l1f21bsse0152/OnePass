@@ -4,6 +4,7 @@ import express from "express";
 
 import { protect } from "../middleware/auth.middleware.js";
 import {
+  getFacilityQRHistoryForOwner,
   createFacilityQR
 } from "../controllers/facility-qr.controller.js";
 
@@ -20,6 +21,13 @@ const requireFacilityRole = (req, res, next) => {
 
   next();
 };
+
+router.get(
+  "/:facilityId",
+  protect,
+  requireFacilityRole,
+  getFacilityQRHistoryForOwner
+);
 
 // Generate or replace a facility's permanent QR code.
 router.post(

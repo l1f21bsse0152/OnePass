@@ -10,11 +10,15 @@ const facilityQRSchema = new mongoose.Schema(
       index: true
     },
 
-    // Store only the SHA-256 hash, never the raw QR token.
+    // Keep the lookup hash and an authenticated-encryption copy for owner display.
     tokenHash: {
       type: String,
       required: true,
       unique: true,
+      select: false
+    },
+    tokenEncrypted: {
+      type: String,
       select: false
     },
 

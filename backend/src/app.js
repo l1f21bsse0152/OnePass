@@ -15,6 +15,7 @@ import passRoutes from "./routes/pass.routes.js";
 import historyRoutes from "./routes/history.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
 import demoRoutes from "./routes/demo.routes.js";
+import assistantRoutes from "./routes/assistant.routes.js";
 
 const app = express();
 
@@ -82,6 +83,9 @@ app.use("/api/dashboard", dashboardRoutes);
 
 // Isolated sample data for the web dashboard; this router does not access MongoDB.
 app.use("/api/demo", demoRoutes);
+
+// General-purpose OnePass assistant.
+app.use("/api/assistant", assistantRoutes);
 
 // 404 Handler
 app.use((req, res) => {

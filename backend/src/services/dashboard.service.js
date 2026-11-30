@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 import Access from "../models/access.model.js";
+import { activeAccessWindowExpression } from "../utils/access-window.js";
 import Facility from "../models/facility.model.js";
 import FacilityPackageSubscription from "../models/facility-package-subscription.model.js";
 import FacilityQR from "../models/facility-qr.model.js";
@@ -536,20 +537,20 @@ export const getFacilityOverview = async (ownerId) => {
         {
           $match: {
             facility: { $in: facilityIds },
-            $expr: {
-              $gt: [
-                {
-                  $add: [
-                    "$accessedAt",
-                    { $multiply: ["$hoursUsed", 60 * 60 * 1000] }
-                  ]
-                },
-                new Date()
-              ]
-            }
+            $expr: activeAccessWindowExpression(new Date())
           }
         },
-        { $group: { _id: "$facility", occupancy: { $sum: 1 } } }
+        {
+          $group: {
+            _id: { facility: "$facility", traveler: "$traveler" }
+          }
+        },
+        {
+          $group: {
+            _id: "$_id.facility",
+            occupancy: { $sum: 1 }
+          }
+        }
       ]),
       Access.aggregate([
         { $match: { facility: { $in: facilityIds } } },

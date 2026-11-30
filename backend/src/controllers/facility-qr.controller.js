@@ -1,8 +1,35 @@
 
 import {
+  getFacilityQRHistory,
   generateFacilityQR,
   FacilityQRError
 } from "../services/facility-qr.service.js";
+
+export const getFacilityQRHistoryForOwner = async (req, res) => {
+  try {
+    const data = await getFacilityQRHistory({
+      facilityId: req.params.facilityId,
+      ownerId: req.user?.id,
+      page: req.query.page,
+      limit: req.query.limit
+    });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    console.error("Facility QR history error:", error);
+
+    if (error instanceof FacilityQRError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load facility QR history."
+    });
+  }
+};
 
 export const createFacilityQR = async (req, res) => {
   try {

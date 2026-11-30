@@ -2,6 +2,7 @@
 import {
   previewFacilityQR,
   confirmFacilityAccess,
+  cancelTravelerActiveAccess,
   getTravelerAccessHistory,
   AccessError
 } from "../services/access.service.js";
@@ -189,6 +190,45 @@ export const getMyAccessHistory = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to retrieve access history."
+    });
+  }
+};
+
+export const cancelMyActiveAccess = async (req, res) => {
+  try {
+    const travelerId = req.user?.id;
+    if (!travelerId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required."
+      });
+    }
+
+    const result = await cancelTravelerActiveAccess({
+      travelerId,
+      accessId: req.params.accessId
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: result.duplicate
+        ? "This facility access was already cancelled."
+        : "Facility access cancelled and unused time refunded.",
+      data: result
+    });
+  } catch (error) {
+    console.error("Facility access cancellation error:", error);
+
+    if (error instanceof AccessError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to cancel facility access."
     });
   }
 };
