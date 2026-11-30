@@ -1,93 +1,87 @@
 import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import { appBackground } from '../theme/assetImages';
-
-const dots = Array.from({ length: 25 }, (_, index) => index);
+import { StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useTheme } from '../context/ThemeContext';
 
 export default function ScreenTexture({ color }: { color: string }) {
+  const { theme, isDark } = useTheme();
+  const colors = theme.colors;
+
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Image
-        source={appBackground}
-        resizeMode="cover"
-        style={styles.backgroundImage}
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}
+    >
+      <LinearGradient
+        colors={
+          isDark
+            ? ['#122840', '#0B1725', '#10251F']
+            : ['#ECF5FF', '#F9FBFF', '#EAF6F0']
+        }
+        locations={[0, 0.55, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
       />
-      <View style={[styles.topGlow, { backgroundColor: color }]} />
-      <View style={[styles.sideGlow, { backgroundColor: color }]} />
-      <View style={[styles.bottomGlow, { backgroundColor: color }]} />
-      <View style={styles.dotGrid}>
-        {dots.map((dot) => (
-          <View
-            key={dot}
-            style={[
-              styles.dot,
-              {
-                backgroundColor: color,
-                opacity: dot % 3 === 0 ? 0.17 : 0.09,
-              },
-            ]}
-          />
-        ))}
-      </View>
-      <View style={[styles.ring, { borderColor: color }]} />
+      <LinearGradient
+        colors={[color, 'transparent']}
+        start={{ x: 1, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={[
+          StyleSheet.absoluteFill,
+          { opacity: isDark ? 0.18 : 0.13 },
+        ]}
+      />
+      <LinearGradient
+        colors={[colors.secondary, 'transparent']}
+        start={{ x: 0, y: 1 }}
+        end={{ x: 1, y: 0 }}
+        style={[
+          StyleSheet.absoluteFill,
+          { opacity: isDark ? 0.14 : 0.1 },
+        ]}
+      />
+      <View
+        style={[
+          styles.topOrbit,
+          {
+            borderColor: isDark
+              ? 'rgba(144, 177, 207, 0.12)'
+              : 'rgba(33, 105, 162, 0.09)',
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.bottomOrbit,
+          {
+            borderColor: isDark
+              ? 'rgba(144, 177, 207, 0.08)'
+              : 'rgba(33, 105, 162, 0.06)',
+          },
+        ]}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backgroundImage: {
-    ...StyleSheet.absoluteFill,
-    opacity: 0.16,
-  },
-  topGlow: {
+  topOrbit: {
     position: 'absolute',
-    top: -125,
-    right: -75,
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    opacity: 0.18,
+    top: -95,
+    right: -105,
+    width: 310,
+    height: 310,
+    borderRadius: 155,
+    borderWidth: 1,
   },
-  sideGlow: {
+  bottomOrbit: {
     position: 'absolute',
-    top: 320,
-    right: -125,
-    width: 210,
-    height: 210,
-    borderRadius: 105,
-    opacity: 0.07,
-  },
-  bottomGlow: {
-    position: 'absolute',
-    bottom: 58,
-    left: -120,
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    opacity: 0.12,
-  },
-  dotGrid: {
-    position: 'absolute',
-    top: 185,
-    right: 28,
-    width: 80,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  dot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-  },
-  ring: {
-    position: 'absolute',
-    right: -28,
-    bottom: 190,
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    borderWidth: 18,
-    opacity: 0.08,
+    left: -82,
+    bottom: -145,
+    width: 270,
+    height: 270,
+    borderRadius: 135,
+    borderWidth: 1,
   },
 });

@@ -22,6 +22,7 @@ export interface Facility {
   };
   status: string;
   accessEnabled?: boolean;
+  photos?: string[];
   latitude?: number;
   longitude?: number;
 }
@@ -120,6 +121,9 @@ export interface AccessPreview {
     pointsPerVisit: number;
     pointsPerHour: number;
   };
+  activeAccess: {
+    endsAt: string;
+  } | null;
   wallet: WalletBalance;
   accessOptions: {
     walletPoints: {
@@ -155,6 +159,8 @@ export interface AccessVisit {
   hoursUsed: number;
   accessMethod: AccessMethod;
   accessedAt: string;
+  accessStartsAt?: string | null;
+  accessEndsAt?: string | null;
   facility: Pick<
     Facility,
     | '_id'
@@ -447,6 +453,19 @@ export async function getAccessHistory(page = 1) {
     '/access/history',
     { params: { page, limit: 20 } }
   );
+  return response.data;
+}
+
+export async function cancelActiveFacilityHours(accessId: string) {
+  const response = await apiRequest<
+    ApiEnvelope<{
+      refundedHours: number;
+      refundedPoints: number;
+      duplicate: boolean;
+    }>
+  >(`/access/${encodeURIComponent(accessId)}/cancel`, {
+    method: 'POST',
+  });
   return response.data;
 }
 

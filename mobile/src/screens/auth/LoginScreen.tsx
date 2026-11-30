@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,7 +12,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FontAwesome, MaterialCommunityIcons } from '@expo/vector-icons';
+import { FontAwesome } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../../components/ModernIcon';
+import OnePassMark from '../../components/OnePassMark';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -30,6 +33,8 @@ export default function LoginScreen() {
   const { login } = useAuth();
   const navigation = useNavigation<NavProp>();
   const c = theme.colors;
+  const emailInput = useRef<React.ElementRef<typeof TextInput>>(null);
+  const passwordInput = useRef<React.ElementRef<typeof TextInput>>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -49,6 +54,7 @@ export default function LoginScreen() {
       setLoading(true);
       setError(null);
       await login(email, password);
+      Keyboard.dismiss();
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your credentials.');
     } finally {
@@ -82,12 +88,12 @@ export default function LoginScreen() {
       width: 64,
       height: 64,
       borderRadius: 19,
-      backgroundColor: c.primaryAction,
+      backgroundColor: c.brandMarkBackground,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 14,
       borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.28)',
+      borderColor: c.border,
       ...tileDepth,
     },
     brandBadge: {
@@ -330,11 +336,7 @@ export default function LoginScreen() {
           <View style={styles.content}>
             <View style={styles.header}>
               <View style={styles.brandIcon}>
-                <MaterialCommunityIcons
-                  name="credit-card-outline"
-                  size={31}
-                  color={c.onPrimaryAction}
-                />
+                <OnePassMark size={46} />
               </View>
               <View style={styles.brandBadge}>
                 <Text style={styles.brandBadgeText}>OnePass</Text>
@@ -376,6 +378,7 @@ export default function LoginScreen() {
                     style={{ position: 'absolute', left: 15, zIndex: 2 }}
                   />
                   <TextInput
+                    ref={emailInput}
                     style={[
                       styles.input,
                     ]}
@@ -389,12 +392,14 @@ export default function LoginScreen() {
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoCorrect={false}
-                    autoComplete="email"
-                    textContentType="emailAddress"
+                    autoComplete="username"
+                    textContentType="username"
+                    importantForAutofill="yes"
                     placeholder=" "
                     accessibilityLabel="Email Address"
-                    editable={!loading}
                     returnKeyType="next"
+                    blurOnSubmit={false}
+                    onSubmitEditing={() => passwordInput.current?.focus()}
                   />
                   <Text
                     pointerEvents="none"
@@ -425,6 +430,7 @@ export default function LoginScreen() {
                     style={{ position: 'absolute', left: 15, zIndex: 2 }}
                   />
                   <TextInput
+                    ref={passwordInput}
                     style={[
                       styles.input,
                     ]}
@@ -440,9 +446,9 @@ export default function LoginScreen() {
                     autoCorrect={false}
                     autoComplete="current-password"
                     textContentType="password"
+                    importantForAutofill="yes"
                     placeholder=" "
                     accessibilityLabel="Password"
-                    editable={!loading}
                     returnKeyType="done"
                     onSubmitEditing={() => void handleLogin()}
                   />

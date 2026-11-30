@@ -11,13 +11,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FontAwesome, MaterialCommunityIcons } from '@expo/vector-icons';
+import { FontAwesome } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../../components/ModernIcon';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import ScreenTexture from '../../components/ScreenTexture';
+import OnePassMark from '../../components/OnePassMark';
 import tileDepth from '../../theme/tileDepth';
 import { useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import type { AuthStackParamList } from '../../navigation/AuthNavigator';
@@ -184,7 +186,7 @@ export default function RegisterScreen() {
       width: 32,
       height: 32,
       borderRadius: 10,
-      backgroundColor: c.primaryAction,
+      backgroundColor: c.brandMarkBackground,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -439,11 +441,7 @@ export default function RegisterScreen() {
             <View style={styles.header}>
               <View style={styles.brandRow}>
                 <View style={styles.brandMark}>
-                  <MaterialCommunityIcons
-                    name="credit-card-outline"
-                    size={19}
-                    color={c.onPrimaryAction}
-                  />
+                  <OnePassMark size={24} />
                 </View>
                 <Text style={styles.brandName}>OnePass ID</Text>
               </View>

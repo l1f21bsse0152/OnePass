@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   ActivityIndicator,
@@ -8,15 +8,18 @@ import {
 } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
 
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { isTravelerRole } from '../utils/mobileRoleAccess';
+import WelcomeSplash from '../components/WelcomeSplash';
+import ScreenTexture from '../components/ScreenTexture';
 
 import AuthNavigator from './AuthNavigator';
 import MainTabNavigator from './MainTabNavigator';
 import FacilityDetailsScreen from '../screens/FacilityDetailsScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
 import type { RootStackParamList } from './RootStackParamList';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -32,6 +35,7 @@ function RoleRestrictedScreen({ onSignOut }: { onSignOut: () => void }) {
         backgroundColor: c.background,
       }}
     >
+      <ScreenTexture color={c.primary} />
       <View
         style={{
           flex: 1,
@@ -93,6 +97,31 @@ function RoleRestrictedScreen({ onSignOut }: { onSignOut: () => void }) {
 export default function RootNavigator() {
   const { user, isLoading, logout } = useAuth();
   const { theme } = useTheme();
+  const [showWelcome, setShowWelcome] = useState(false);
+  const hasResolvedInitialAuth = useRef(false);
+  const previousUserId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    if (!hasResolvedInitialAuth.current) {
+      hasResolvedInitialAuth.current = true;
+      previousUserId.current = user?.id ?? null;
+      return;
+    }
+
+    const signedInAfterBeingSignedOut =
+      previousUserId.current === null && user !== null;
+    previousUserId.current = user?.id ?? null;
+
+    if (signedInAfterBeingSignedOut && isTravelerRole(user?.role)) {
+      setShowWelcome(true);
+    }
+  }, [isLoading, user]);
+
+  const finishWelcome = useCallback(() => {
+    setShowWelcome(false);
+  }, []);
 
   // Wait until the saved session has been checked.
   if (isLoading) {
@@ -105,6 +134,7 @@ export default function RootNavigator() {
           alignItems: 'center',
         }}
       >
+        <ScreenTexture color={theme.colors.primary} />
         <ActivityIndicator
           size="large"
           color={theme.colors.primary}
@@ -115,18 +145,26 @@ export default function RootNavigator() {
 
   // Authenticated users enter the main application.
   if (isTravelerRole(user?.role)) {
+    if (showWelcome) {
+      return <WelcomeSplash fullName={user.fullName} onFinish={finishWelcome} />;
+    }
+
     return (
       <Stack.Navigator
         initialRouteName="MainTabs"
         screenOptions={{
           headerShown: false,
-          animation: 'slide_from_right',
+          animation: 'fade',
         }}
       >
         <Stack.Screen name="MainTabs" component={MainTabNavigator} />
         <Stack.Screen
           name="FacilityDetails"
           component={FacilityDetailsScreen}
+        />
+        <Stack.Screen
+          name="Notifications"
+          component={NotificationsScreen}
         />
       </Stack.Navigator>
     );

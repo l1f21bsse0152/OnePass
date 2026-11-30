@@ -2,7 +2,6 @@ import React, { useCallback, useState } from 'react';
 import {
   Alert,
   ActivityIndicator,
-  Image,
   Linking,
   Pressable,
   ScrollView,
@@ -12,15 +11,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 
 import ScreenTexture from '../components/ScreenTexture';
+import FacilityPhoto from '../components/FacilityPhoto';
 import tileDepth from '../theme/tileDepth';
-import { categoryImage } from '../theme/assetImages';
 import { useTheme } from '../context/ThemeContext';
 import type { MainTabParamList } from '../navigation/MainTabParamList';
 import type { RootStackParamList } from '../navigation/RootStackParamList';
@@ -149,8 +148,25 @@ export default function ExploreScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
-    content: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 40 },
+    content: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 120 },
     title: { color: c.text, fontSize: 28, fontWeight: '800' },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    favoritesButton: {
+      width: 42,
+      height: 42,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      ...tileDepth,
+    },
     subtitle: {
       color: c.textSecondary,
       fontSize: 14,
@@ -359,7 +375,21 @@ export default function ExploreScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.title}>Discover Facilities</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Discover Facilities</Text>
+          <Pressable
+            style={styles.favoritesButton}
+            onPress={() => navigation.navigate('Favorites')}
+            accessibilityRole="button"
+            accessibilityLabel="View favorite facilities"
+          >
+            <MaterialCommunityIcons
+              name="star-outline"
+              size={20}
+              color={c.primaryDark}
+            />
+          </Pressable>
+        </View>
         <Text style={styles.subtitle}>
           Explore OnePass-enabled facilities and directory listings, with
           detailed information and map locations.
@@ -501,9 +531,10 @@ export default function ExploreScreen() {
               >
                 <View style={styles.facilityHeader}>
                   <View style={styles.facilityIcon}>
-                    <Image
-                      source={categoryImage(facility.category, facility.name)}
-                      resizeMode="cover"
+                    <FacilityPhoto
+                      name={facility.name}
+                      category={facility.category}
+                      photoUrl={facility.photos?.[0]}
                       style={styles.facilityPhoto}
                     />
                   </View>

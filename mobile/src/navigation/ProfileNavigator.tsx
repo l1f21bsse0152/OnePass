@@ -13,7 +13,7 @@ export default function ProfileNavigator() {
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
-        animation: 'slide_from_right',
+        animation: 'fade',
       }}
     >
       <Stack.Screen name="ProfileHome" component={ProfileScreen} />

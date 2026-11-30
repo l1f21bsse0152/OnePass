@@ -30,7 +30,7 @@ export default function AuthNavigator() {
       initialRouteName="Login"
       screenOptions={{
         headerShown: false,
-        animation: 'slide_from_right',
+        animation: 'fade',
       }}
     >
       <Stack.Screen

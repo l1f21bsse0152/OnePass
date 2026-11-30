@@ -15,7 +15,7 @@ import {
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
 
 import { useTheme } from '../context/ThemeContext';
 import ScreenTexture from '../components/ScreenTexture';
@@ -132,45 +132,53 @@ export default function WalletScreen() {
   );
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
-    content: { padding: 20, paddingBottom: 36 },
-    title: { color: c.text, fontSize: 29, fontWeight: '800' },
+    content: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 120 },
+    walletEyebrow: {
+      color: c.primaryDark,
+      fontSize: 10,
+      fontWeight: '900',
+      letterSpacing: 1.6,
+      marginBottom: 4,
+    },
+    title: { color: c.text, fontSize: 30, fontWeight: '900' },
     subtitle: {
       color: c.textSecondary,
       fontSize: 14,
       lineHeight: 20,
-      marginTop: 5,
-      marginBottom: 19,
+      marginTop: 6,
+      marginBottom: 20,
     },
     balanceShell: {
-      marginBottom: 20,
-      borderRadius: 24,
+      marginBottom: 23,
+      borderRadius: 30,
       ...tileDepth,
     },
     balanceCard: {
       overflow: 'hidden',
-      backgroundColor: c.primaryAction,
-      borderRadius: 24,
+      backgroundColor: isDark ? '#101F3D' : '#112B57',
+      borderRadius: 30,
       borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.22)',
-      padding: 21,
+      borderColor: 'rgba(151,190,255,0.28)',
+      padding: 24,
+      minHeight: 272,
     },
     balanceGlow: {
       position: 'absolute',
-      top: -95,
-      right: -54,
-      width: 200,
-      height: 200,
-      borderRadius: 100,
-      backgroundColor: 'rgba(255,255,255,0.12)',
+      top: -105,
+      right: -55,
+      width: 240,
+      height: 240,
+      borderRadius: 120,
+      backgroundColor: 'rgba(54,143,255,0.22)',
     },
     balanceGlowSmall: {
       position: 'absolute',
-      bottom: -96,
-      left: 150,
-      width: 165,
-      height: 165,
-      borderRadius: 83,
-      backgroundColor: 'rgba(255,255,255,0.08)',
+      bottom: -120,
+      left: 100,
+      width: 220,
+      height: 220,
+      borderRadius: 110,
+      backgroundColor: 'rgba(98,87,255,0.14)',
     },
     balanceTop: {
       flexDirection: 'row',
@@ -179,46 +187,53 @@ export default function WalletScreen() {
     },
     balanceLabel: {
       color: 'rgba(255,255,255,0.82)',
-      fontSize: 13,
-      fontWeight: '700',
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 1.1,
+      textTransform: 'uppercase',
     },
     walletIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 46,
+      height: 46,
+      borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(255,255,255,0.18)',
+      backgroundColor: 'rgba(255,255,255,0.12)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.16)',
     },
     balanceValue: {
       color: '#FFFFFF',
-      fontSize: 38,
-      fontWeight: '800',
-      marginTop: 8,
-      letterSpacing: 0.2,
+      fontSize: 46,
+      lineHeight: 54,
+      fontWeight: '900',
+      marginTop: 16,
+      letterSpacing: -1.2,
     },
     balanceUnit: {
       color: 'rgba(255,255,255,0.78)',
-      fontSize: 13,
-      marginTop: 1,
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 1,
+      marginTop: 2,
     },
     balances: {
       flexDirection: 'row',
-      gap: 10,
-      marginTop: 21,
+      gap: 11,
+      marginTop: 24,
     },
     balanceDetail: {
       flex: 1,
-      padding: 12,
-      borderRadius: 14,
-      backgroundColor: 'rgba(255,255,255,0.14)',
+      padding: 14,
+      borderRadius: 18,
+      backgroundColor: 'rgba(255,255,255,0.10)',
       borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.13)',
+      borderColor: 'rgba(255,255,255,0.16)',
     },
     detailLabel: {
       color: 'rgba(255,255,255,0.74)',
-      fontSize: 11,
-      fontWeight: '600',
+      fontSize: 10,
+      fontWeight: '700',
     },
     detailValue: {
       color: '#FFFFFF',
@@ -230,35 +245,35 @@ export default function WalletScreen() {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginBottom: 12,
+      marginBottom: 13,
     },
-    sectionTitle: { color: c.text, fontSize: 19, fontWeight: '800' },
+    sectionTitle: { color: c.text, fontSize: 19, fontWeight: '900' },
     actionGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 9,
-      marginBottom: 18,
+      gap: 10,
+      marginBottom: 22,
     },
     actionTile: {
-      flexBasis: '47%',
+      flexBasis: '46%',
       flexGrow: 1,
-      minHeight: 70,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      borderRadius: 15,
+      minHeight: 82,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+      borderRadius: 18,
       backgroundColor: c.surface,
       borderWidth: 1,
       borderColor: c.border,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      gap: 10,
       ...tileDepth,
     },
     actionTileDisabled: { opacity: 0.5 },
     actionIcon: {
-      width: 34,
-      height: 34,
-      borderRadius: 12,
+      width: 38,
+      height: 38,
+      borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: c.primarySoft,
@@ -300,20 +315,20 @@ export default function WalletScreen() {
     filterTextActive: { color: c.onPrimaryAction },
     transaction: {
       backgroundColor: c.surface,
-      borderRadius: 15,
+      borderRadius: 17,
       borderWidth: 1,
       borderColor: c.border,
-      padding: 12,
-      marginBottom: 8,
+      padding: 13,
+      marginBottom: 9,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 11,
       ...tileDepth,
     },
     transactionIcon: {
-      width: 38,
-      height: 38,
-      borderRadius: 13,
+      width: 42,
+      height: 42,
+      borderRadius: 15,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: c.surfaceSecondary,
@@ -322,7 +337,7 @@ export default function WalletScreen() {
     transactionDescription: {
       color: c.text,
       fontSize: 13,
-      fontWeight: '700',
+      fontWeight: '800',
     },
     transactionMeta: {
       color: c.textSecondary,
@@ -335,8 +350,8 @@ export default function WalletScreen() {
       color: c.textSecondary,
       textAlign: 'center',
       backgroundColor: c.surface,
-      padding: 22,
-      borderRadius: 15,
+      padding: 24,
+      borderRadius: 18,
       borderWidth: 1,
       borderColor: c.border,
     },
@@ -362,6 +377,7 @@ export default function WalletScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScreenTexture color={c.primary} />
       <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.walletEyebrow}>ONEPASS · YOUR BALANCE</Text>
         <Text style={styles.title}>My Wallet</Text>
         <Text style={styles.subtitle}>
           Your OnePass points, passes, and recent activity.
@@ -392,7 +408,7 @@ export default function WalletScreen() {
                 <Text style={styles.balanceValue}>
                   {wallet?.totalAvailablePoints.toLocaleString() ?? '--'}
                 </Text>
-                <Text style={styles.balanceUnit}>OnePass points</Text>
+                <Text style={styles.balanceUnit}>POINTS BALANCE</Text>
                 <View style={styles.balances}>
                   <View style={styles.balanceDetail}>
                     <Text style={styles.detailLabel}>Purchased points</Text>
@@ -426,7 +442,7 @@ export default function WalletScreen() {
               >
                 <View style={styles.actionIcon}>
                   <MaterialCommunityIcons
-                    name="plus-circle-outline"
+                    name="cash-plus"
                     size={21}
                     color={c.primaryDark}
                   />
@@ -442,7 +458,7 @@ export default function WalletScreen() {
               >
                 <View style={styles.actionIcon}>
                   <MaterialCommunityIcons
-                    name="ticket-confirmation-outline"
+                    name="ticket-outline"
                     size={21}
                     color={c.primaryDark}
                   />
@@ -459,7 +475,7 @@ export default function WalletScreen() {
               >
                 <View style={styles.actionIcon}>
                   <MaterialCommunityIcons
-                    name="clipboard-list-outline"
+                    name="package-variant-closed"
                     size={21}
                     color={c.primaryDark}
                   />
@@ -478,7 +494,7 @@ export default function WalletScreen() {
               >
                 <View style={styles.actionIcon}>
                   <MaterialCommunityIcons
-                    name="ticket-confirmation-outline"
+                    name="ticket-confirmation"
                     size={21}
                     color={c.primaryDark}
                   />
@@ -497,7 +513,7 @@ export default function WalletScreen() {
               >
                 <View style={styles.actionIcon}>
                   <MaterialCommunityIcons
-                    name="card-account-details-outline"
+                    name="card-account-details-star-outline"
                     size={21}
                     color={c.primaryDark}
                   />
@@ -514,7 +530,7 @@ export default function WalletScreen() {
               >
                 <View style={styles.actionIcon}>
                   <MaterialCommunityIcons
-                    name="chart-box-outline"
+                    name="chart-timeline-variant"
                     size={21}
                     color={c.primaryDark}
                   />
@@ -590,9 +606,16 @@ export default function WalletScreen() {
                     <View style={styles.transactionIcon}>
                       <MaterialCommunityIcons
                         name={
-                          isDebit
-                            ? 'arrow-top-right'
-                            : 'arrow-bottom-left'
+                          item.source === 'facility_access'
+                            ? 'map-marker-check-outline'
+                            : item.source === 'onepass_pass'
+                              ? 'ticket-outline'
+                              : item.source === 'package_purchase' ||
+                                  item.source === 'facility_package'
+                                ? 'package-variant-closed'
+                                : isDebit
+                                  ? 'arrow-top-right'
+                                  : 'wallet-plus-outline'
                         }
                         size={18}
                         color={isDebit ? c.warning : c.success}
