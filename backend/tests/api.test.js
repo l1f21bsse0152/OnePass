@@ -96,6 +96,17 @@ describe("OnePass Backend API Suite (Sprint 1)", () => {
     assert.match(body.message, /authentication required/i);
   });
 
+  it("rejects unauthorized active facility access cancellation", async () => {
+    const res = await fetch(
+      `${baseUrl}/api/access/507f1f77bcf86cd799439012/cancel`,
+      { method: "POST" }
+    );
+    assert.equal(res.status, 401);
+
+    const body = await res.json();
+    assert.equal(body.success, false);
+  });
+
   it("BE-006: Unauthorized facility QR scan is rejected with 401", async () => {
     const res = await fetch(`${baseUrl}/api/access/scan`, {
       method: "POST",

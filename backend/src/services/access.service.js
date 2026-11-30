@@ -7,6 +7,7 @@ import FacilityQR from "../models/facility-qr.model.js";
 import Access from "../models/access.model.js";
 import Transaction from "../models/transaction.model.js";
 import Wallet from "../models/wallet.model.js";
+import WalletLot from "../models/wallet-lot.model.js";
 import OnePassSubscription from "../models/onepass-subscription.model.js";
 import FacilityPackageSubscription from "../models/facility-package-subscription.model.js";
 
@@ -14,6 +15,12 @@ import {
   debitPointsInSession,
   getWalletBalance
 } from "./wallet.service.js";
+import {
+  activeAccessWindowExpression,
+  calculateAccessWindows,
+  getActiveAccessWindowEnd,
+  planAccessWindowCancellation
+} from "../utils/access-window.js";
 
 class AccessError extends Error {
   constructor(message, statusCode = 400) {
@@ -45,6 +52,22 @@ const normalizeIdempotencyKey = (key) => {
   }
 
   return normalizedKey;
+};
+
+const countActiveTravelers = async (facilityId, now, session = null) => {
+  let query = Access.aggregate([
+    {
+      $match: {
+        facility: facilityId,
+        $expr: activeAccessWindowExpression(now)
+      }
+    },
+    { $group: { _id: "$traveler" } },
+    { $count: "occupancy" }
+  ]);
+  if (session) query = query.session(session);
+  const [result] = await query;
+  return result?.occupancy ?? 0;
 };
 
 const validateScanInput = ({ travelerId, token }) => {
@@ -265,25 +288,27 @@ export const previewFacilityQR = async ({
   const acceptedAccessMethods = Array.isArray(facility.acceptedAccessMethods)
     ? facility.acceptedAccessMethods
     : ["wallet_points", "onepass_pass", "facility_package"];
-  const currentOccupancy = facility.capacityLimit
-    ? await Access.countDocuments({
-        facility: facility._id,
-        $expr: {
-          $gt: [
-            {
-              $add: [
-                "$accessedAt",
-                { $multiply: ["$hoursUsed", 60 * 60 * 1000] }
-              ]
-            },
-            new Date()
-          ]
-        }
-      })
-    : 0;
+  const now = new Date();
+  const [currentOccupancy, travelerAccesses] = await Promise.all([
+    facility.capacityLimit
+      ? countActiveTravelers(facility._id, now)
+      : Promise.resolve(0),
+    Access.find({
+      traveler: travelerId,
+      facility: facility._id
+    })
+      .select("accessedAt accessStartsAt accessEndsAt hoursUsed")
+      .sort({ accessedAt: 1 })
+      .lean()
+  ]);
+  const activeAccessEndsAt = getActiveAccessWindowEnd(
+    travelerAccesses,
+    now
+  );
   const isAtCapacity = Boolean(
     facility.capacityLimit &&
-    currentOccupancy >= facility.capacityLimit
+    currentOccupancy >= facility.capacityLimit &&
+    !activeAccessEndsAt
   );
 
   // Retrieves the wallet balance without performing
@@ -292,7 +317,6 @@ export const previewFacilityQR = async ({
 
   const pointsPerHour =
     facility.pointsPerHour ?? facility.pointsPerVisit;
-  const now = new Date();
   const [passes, facilityPackages] = await Promise.all([
     OnePassSubscription.find({
       traveler: travelerId,
@@ -361,7 +385,9 @@ export const previewFacilityQR = async ({
       currentOccupancy,
       isAtCapacity
     },
-
+    activeAccess: activeAccessEndsAt
+      ? { endsAt: activeAccessEndsAt.toISOString() }
+      : null,
     wallet: {
       walletId: wallet.walletId,
       purchasedPoints: wallet.purchasedPoints,
@@ -507,26 +533,60 @@ export const confirmFacilityAccess = async ({
         );
       }
 
-      if (facility.capacityLimit) {
+      const now = new Date();
+      const travelerAccesses = await Access.find({
+        traveler: travelerId,
+        facility: facility._id
+      })
+        .select("_id accessedAt accessStartsAt accessEndsAt hoursUsed")
+        .sort({ accessedAt: 1 })
+        .session(session)
+        .lean();
+      const accessWindows = calculateAccessWindows(travelerAccesses);
+      const accessById = new Map(
+        travelerAccesses.map((access) => [access._id.toString(), access])
+      );
+      for (const window of accessWindows) {
+        const access = accessById.get(window.accessId.toString());
+        if (
+          !window.legacy ||
+          !access ||
+          window.start === Date.parse(access.accessedAt)
+        ) {
+          continue;
+        }
+
+        await Access.updateOne(
+          { _id: window.accessId },
+          {
+            $set: {
+              accessStartsAt: new Date(window.start),
+              accessEndsAt: new Date(window.end)
+            }
+          },
+          { session }
+        );
+      }
+      const activeAccessEndsAt = getActiveAccessWindowEnd(
+        travelerAccesses,
+        now
+      );
+      const accessStartsAt = activeAccessEndsAt ?? now;
+
+      if (facility.capacityLimit || activeAccessEndsAt) {
         await Facility.updateOne(
           { _id: facility._id },
           { $inc: { capacityRevision: 1 } },
           { session }
         );
-        const currentOccupancy = await Access.countDocuments({
-          facility: facility._id,
-          $expr: {
-            $gt: [
-              {
-                $add: [
-                  "$accessedAt",
-                  { $multiply: ["$hoursUsed", 60 * 60 * 1000] }
-                ]
-              },
-              new Date()
-            ]
-          }
-        }).session(session);
+      }
+
+      if (facility.capacityLimit && !activeAccessEndsAt) {
+        const currentOccupancy = await countActiveTravelers(
+          facility._id,
+          now,
+          session
+        );
 
         if (currentOccupancy >= facility.capacityLimit) {
           throw new AccessError(
@@ -697,7 +757,11 @@ export const confirmFacilityAccess = async ({
         facilityPackageSubscription:
           facilityPackageSubscriptionId,
         idempotencyKey: normalizedKey,
-        accessedAt: new Date()
+        accessedAt: now,
+        accessStartsAt,
+        accessEndsAt: new Date(
+          accessStartsAt.getTime() + hours * 60 * 60 * 1000
+        )
       });
 
       await access.save({ session });
@@ -777,6 +841,309 @@ export const getTravelerAccessHistory = async (
       pages: Math.ceil(total / safeLimit)
     }
   };
+};
+
+export const cancelTravelerActiveAccess = async ({
+  travelerId,
+  accessId
+}) => {
+  if (!mongoose.isValidObjectId(travelerId)) {
+    throw new AccessError("Invalid user ID.", 400);
+  }
+  if (!mongoose.isValidObjectId(accessId)) {
+    throw new AccessError("Invalid facility access ID.", 400);
+  }
+
+  const now = new Date();
+  const session = await mongoose.startSession();
+
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      const targetAccess = await Access.findOne({
+        _id: accessId,
+        traveler: travelerId
+      }).session(session);
+
+      if (!targetAccess) {
+        throw new AccessError("Active facility access not found.", 404);
+      }
+
+      if (targetAccess.cancellation?.cancelledAt) {
+        result = {
+          refundedHours: targetAccess.cancellation.refundedHours,
+          refundedPoints: targetAccess.cancellation.refundedPoints,
+          duplicate: true
+        };
+        return;
+      }
+
+      const accesses = await Access.find({
+        traveler: travelerId,
+        facility: targetAccess.facility
+      })
+        .session(session)
+        .lean();
+      const cancellationPlan = planAccessWindowCancellation(
+        accesses,
+        accessId,
+        now
+      );
+
+      if (!cancellationPlan) {
+        throw new AccessError(
+          "This facility access is not part of an active access window.",
+          409
+        );
+      }
+
+      const accessesById = new Map(
+        accesses.map((access) => [String(access._id), access])
+      );
+      const walletPoints = new Map();
+      const passPoints = new Map();
+      const packageHours = new Map();
+      let refundedHours = 0;
+
+      for (const entry of cancellationPlan) {
+        if (entry.end <= now.getTime()) continue;
+
+        const access = accessesById.get(String(entry.accessId));
+        refundedHours += entry.refundHours;
+
+        if (entry.refundHours > 0) {
+          if (access.accessMethod === "wallet_points") {
+            const pointsPerHour = access.pointsCharged / access.hoursUsed;
+            if (!Number.isSafeInteger(pointsPerHour)) {
+              throw new AccessError(
+                "The original wallet access charge cannot be refunded safely.",
+                500
+              );
+            }
+            walletPoints.set(
+              access.wallet.toString(),
+              (walletPoints.get(access.wallet.toString()) ?? 0) +
+                pointsPerHour * entry.refundHours
+            );
+          } else if (access.accessMethod === "onepass_pass") {
+            if (!access.onePassSubscription) {
+              throw new AccessError(
+                "The original OnePass Pass could not be found.",
+                500
+              );
+            }
+            const key = access.onePassSubscription.toString();
+            const pointsPerHour = access.pointsCharged / access.hoursUsed;
+            if (!Number.isSafeInteger(pointsPerHour)) {
+              throw new AccessError(
+                "The original pass access charge cannot be refunded safely.",
+                500
+              );
+            }
+            passPoints.set(
+              key,
+              (passPoints.get(key) ?? 0) + pointsPerHour * entry.refundHours
+            );
+          } else if (access.accessMethod === "facility_package") {
+            if (!access.facilityPackageSubscription) {
+              throw new AccessError(
+                "The original facility package could not be found.",
+                500
+              );
+            }
+            const key = access.facilityPackageSubscription.toString();
+            packageHours.set(
+              key,
+              (packageHours.get(key) ?? 0) + entry.refundHours
+            );
+          }
+        }
+
+        const startsAt =
+          entry.start >= now.getTime() ? now : new Date(entry.start);
+        await Access.updateOne(
+          { _id: entry.accessId, traveler: travelerId },
+          {
+            $set: {
+              accessStartsAt: startsAt,
+              accessEndsAt: now
+            }
+          },
+          { session }
+        );
+      }
+
+      let refundedPoints = 0;
+      for (const [walletId, points] of walletPoints) {
+        const wallet = await Wallet.findOne({
+          _id: walletId,
+          traveler: travelerId
+        }).session(session);
+        if (!wallet) {
+          throw new AccessError("The original wallet could not be found.", 500);
+        }
+        if (!Number.isSafeInteger(points) || points <= 0) {
+          throw new AccessError("The wallet refund amount is invalid.", 500);
+        }
+
+        const balanceBefore =
+          wallet.purchasedPointsBalance + wallet.bonusPointsBalance;
+        wallet.purchasedPointsBalance += points;
+        await wallet.save({ session });
+
+        const refundLot = new WalletLot({
+          wallet: wallet._id,
+          type: "purchased",
+          source: "refund",
+          originalPoints: points,
+          remainingPoints: points,
+          status: "active",
+          referenceId: accessId.toString()
+        });
+        await refundLot.save({ session });
+
+        const balanceAfter =
+          wallet.purchasedPointsBalance + wallet.bonusPointsBalance;
+        const transaction = new Transaction({
+          wallet: wallet._id,
+          traveler: travelerId,
+          type: "refund",
+          status: "completed",
+          points,
+          balanceBefore,
+          balanceAfter,
+          balanceScope: "wallet",
+          description: "Refund for unused active facility access.",
+          source: "refund",
+          referenceId: targetAccess.facility.toString(),
+          idempotencyKey: `access-cancel-${accessId}-wallet`,
+          metadata: {
+            accessId: accessId.toString(),
+            refundedHours: cancellationPlan
+              .filter(({ end }) => end > now.getTime())
+              .reduce((total, entry) => total + entry.refundHours, 0)
+          }
+        });
+        await transaction.save({ session });
+        refundedPoints += points;
+      }
+
+      for (const [subscriptionId, points] of passPoints) {
+        if (!Number.isSafeInteger(points) || points <= 0) {
+          throw new AccessError("The OnePass refund amount is invalid.", 500);
+        }
+        const pass = await OnePassSubscription.findOne({
+          _id: subscriptionId,
+          traveler: travelerId
+        }).session(session);
+        if (!pass) {
+          throw new AccessError("The original OnePass Pass could not be found.", 500);
+        }
+
+        const balanceBefore = pass.pointsRemaining;
+        pass.pointsRemaining += points;
+        await pass.save({ session });
+
+        const transaction = new Transaction({
+          wallet: targetAccess.wallet,
+          traveler: travelerId,
+          type: "refund",
+          status: "completed",
+          points,
+          balanceBefore,
+          balanceAfter: pass.pointsRemaining,
+          balanceScope: "onepass_pass",
+          description: "Refund for unused active facility access.",
+          source: "onepass_pass",
+          referenceId: targetAccess.facility.toString(),
+          idempotencyKey: `access-cancel-${accessId}-pass-${subscriptionId}`,
+          onePassSubscription: pass._id,
+          metadata: {
+            accessId: accessId.toString(),
+            refundedHours
+          }
+        });
+        await transaction.save({ session });
+        refundedPoints += points;
+      }
+
+      for (const [subscriptionId, hours] of packageHours) {
+        const facilityPackage = await FacilityPackageSubscription.findOne({
+          _id: subscriptionId,
+          traveler: travelerId,
+          facility: targetAccess.facility
+        }).session(session);
+        if (!facilityPackage) {
+          throw new AccessError(
+            "The original facility package could not be found.",
+            500
+          );
+        }
+
+        const balanceBefore = facilityPackage.hoursRemaining;
+        facilityPackage.hoursRemaining += hours;
+        if (
+          facilityPackage.status === "depleted" &&
+          facilityPackage.startsAt <= now &&
+          facilityPackage.expiresAt > now
+        ) {
+          facilityPackage.status = "active";
+        }
+        await facilityPackage.save({ session });
+
+        const transaction = new Transaction({
+          wallet: targetAccess.wallet,
+          traveler: travelerId,
+          type: "refund",
+          status: "completed",
+          points: 0,
+          balanceBefore,
+          balanceAfter: facilityPackage.hoursRemaining,
+          balanceScope: "facility_package",
+          description: `Refund of ${hours} unused facility package hour${hours === 1 ? "" : "s"}.`,
+          source: "facility_package",
+          referenceId: targetAccess.facility.toString(),
+          idempotencyKey: `access-cancel-${accessId}-package-${subscriptionId}`,
+          facilityPackageSubscription: facilityPackage._id,
+          metadata: {
+            accessId: accessId.toString(),
+            refundedHours: hours
+          }
+        });
+        await transaction.save({ session });
+      }
+
+      const facilityUpdate = await Facility.updateOne(
+        { _id: targetAccess.facility },
+        { $inc: { capacityRevision: 1 } },
+        { session }
+      );
+      if (facilityUpdate.matchedCount === 0) {
+        throw new AccessError("The original facility could not be found.", 404);
+      }
+
+      const cancellation = {
+        cancelledAt: now,
+        refundedHours,
+        refundedPoints
+      };
+      await Access.updateOne(
+        { _id: accessId, traveler: travelerId },
+        { $set: { cancellation } },
+        { session }
+      );
+
+      result = {
+        refundedHours,
+        refundedPoints,
+        duplicate: false
+      };
+    });
+
+    return result;
+  } finally {
+    await session.endSession();
+  }
 };
 
 export { AccessError };

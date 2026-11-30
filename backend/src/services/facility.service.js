@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Access from "../models/access.model.js";
 import Facility from "../models/facility.model.js";
 import { getFacilityPackageConfig } from "./facility-package-config.js";
+import { activeAccessWindowExpression } from "../utils/access-window.js";
 
 class FacilityError extends Error {
   constructor(message, statusCode = 400) {
@@ -31,24 +32,25 @@ const attachFacilityPackages = (facility) => {
 const attachCurrentOccupancy = async (facilities) => {
   if (!facilities.length) return facilities;
 
+  const now = new Date();
   const activeAccesses = await Access.aggregate([
     {
       $match: {
         facility: { $in: facilities.map(({ _id }) => _id) },
-        $expr: {
-          $gt: [
-            {
-              $add: [
-                "$accessedAt",
-                { $multiply: ["$hoursUsed", 60 * 60 * 1000] }
-              ]
-            },
-            new Date()
-          ]
-        }
+        $expr: activeAccessWindowExpression(now)
       }
     },
-    { $group: { _id: "$facility", occupancy: { $sum: 1 } } }
+    {
+      $group: {
+        _id: { facility: "$facility", traveler: "$traveler" }
+      }
+    },
+    {
+      $group: {
+        _id: "$_id.facility",
+        occupancy: { $sum: 1 }
+      }
+    }
   ]);
   const occupancyByFacility = Object.fromEntries(
     activeAccesses.map((item) => [String(item._id), item.occupancy])

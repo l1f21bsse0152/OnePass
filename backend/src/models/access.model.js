@@ -88,6 +88,33 @@ const accessSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
       required: true
+    },
+
+    accessStartsAt: {
+      type: Date,
+      default: null
+    },
+
+    accessEndsAt: {
+      type: Date,
+      default: null
+    },
+
+    cancellation: {
+      cancelledAt: {
+        type: Date,
+        default: null
+      },
+      refundedHours: {
+        type: Number,
+        default: 0,
+        min: 0
+      },
+      refundedPoints: {
+        type: Number,
+        default: 0,
+        min: 0
+      }
     }
   },
   {
@@ -99,6 +126,12 @@ const accessSchema = new mongoose.Schema(
 accessSchema.index({
   traveler: 1,
   accessedAt: -1
+});
+
+accessSchema.index({
+  traveler: 1,
+  facility: 1,
+  accessedAt: 1
 });
 
 // Facility's entry history.
