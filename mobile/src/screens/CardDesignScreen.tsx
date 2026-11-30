@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -11,13 +10,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
+import CardPatternOverlay from '../components/CardPatternOverlay';
 import { DeviceMotion } from 'expo-sensors';
 import * as SecureStore from 'expo-secure-store';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import ScreenTexture from '../components/ScreenTexture';
+import AuthenticatedProfilePhoto from '../components/AuthenticatedProfilePhoto';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import type { WalletStackParamList } from '../navigation/WalletStackParamList';
@@ -25,6 +26,7 @@ import { goBackOr } from '../navigation/backNavigation';
 import { API_ORIGIN } from '../services/api';
 import {
   CARD_DESIGN_STORAGE_KEY,
+  cardAccents,
   cardSkins,
   createMemberNumber,
   getCardAccent,
@@ -44,6 +46,9 @@ type CardDesignNavigation = NativeStackNavigationProp<
 const clamp = (value: number, limit: number) =>
   Math.max(-limit, Math.min(limit, value));
 
+const normalizeRadians = (angle: number) =>
+  Math.atan2(Math.sin(angle), Math.cos(angle));
+
 const skinIconById: Record<
   CardSkinId,
   React.ComponentProps<typeof MaterialCommunityIcons>['name']
@@ -52,40 +57,12 @@ const skinIconById: Record<
   christmas: 'snowflake',
   valentine: 'heart',
   summer: 'white-balance-sunny',
+  aurora: 'weather-night',
+  midnight: 'star-four-points',
+  citrus: 'weather-sunny',
+  rose: 'flower',
+  carbon: 'memory',
 };
-
-const cardBubbles = [
-  { left: 4, top: 7, size: 12 },
-  { left: 17, top: 4, size: 18 },
-  { left: 34, top: 9, size: 10 },
-  { left: 51, top: 5, size: 15 },
-  { left: 69, top: 8, size: 11 },
-  { left: 84, top: 4, size: 17 },
-  { left: 10, top: 23, size: 17 },
-  { left: 27, top: 20, size: 10 },
-  { left: 44, top: 25, size: 14 },
-  { left: 61, top: 21, size: 18 },
-  { left: 79, top: 24, size: 11 },
-  { left: 92, top: 20, size: 13 },
-  { left: 3, top: 41, size: 16 },
-  { left: 21, top: 39, size: 11 },
-  { left: 38, top: 44, size: 18 },
-  { left: 56, top: 40, size: 10 },
-  { left: 73, top: 43, size: 15 },
-  { left: 89, top: 39, size: 12 },
-  { left: 11, top: 60, size: 11 },
-  { left: 29, top: 57, size: 17 },
-  { left: 46, top: 62, size: 12 },
-  { left: 63, top: 58, size: 15 },
-  { left: 80, top: 61, size: 10 },
-  { left: 93, top: 57, size: 16 },
-  { left: 4, top: 79, size: 14 },
-  { left: 22, top: 76, size: 10 },
-  { left: 39, top: 81, size: 16 },
-  { left: 57, top: 77, size: 11 },
-  { left: 74, top: 80, size: 18 },
-  { left: 90, top: 76, size: 12 },
-];
 
 export default function CardDesignScreen() {
   const navigation = useNavigation<CardDesignNavigation>();
@@ -98,14 +75,17 @@ export default function CardDesignScreen() {
   const [selectedAccent, setSelectedAccent] = useState<CardAccentId>('gold');
   const [isFlipped, setIsFlipped] = useState(false);
   const [isFlipping, setIsFlipping] = useState(false);
-  const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [motionAvailable, setMotionAvailable] = useState<boolean | null>(null);
   const [isApplied, setIsApplied] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [profilePhotoFailed, setProfilePhotoFailed] = useState(false);
   const dragging = useRef(false);
   const flipAngle = useRef(new Animated.Value(0)).current;
+  const tiltX = useRef(new Animated.Value(0)).current;
+  const tiltY = useRef(new Animated.Value(0)).current;
   const motionBaseline = useRef<{ beta: number; gamma: number } | null>(null);
+  const filteredMotionTilt = useRef({ x: 0, y: 0 });
 
   const skin = getCardSkin(selectedSkin);
   const accent = getCardAccent(selectedAccent);
@@ -119,6 +99,10 @@ export default function CardDesignScreen() {
   const profilePhotoUri = user?.profilePhotoUrl
     ? `${user.profilePhotoUrl.startsWith('http') ? '' : API_ORIGIN}${user.profilePhotoUrl}${user.profilePhotoUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(user.updatedAt ?? '')}`
     : null;
+
+  useEffect(() => {
+    setProfilePhotoFailed(false);
+  }, [profilePhotoUri]);
   const initials =
     user?.fullName
       ?.trim()
@@ -161,7 +145,7 @@ export default function CardDesignScreen() {
         setMotionAvailable(available);
         if (!available) return;
 
-        DeviceMotion.setUpdateInterval(80);
+        DeviceMotion.setUpdateInterval(16);
         subscription = DeviceMotion.addListener(({ rotation }) => {
           if (dragging.current) return;
           if (!motionBaseline.current) {
@@ -171,12 +155,26 @@ export default function CardDesignScreen() {
             };
             return;
           }
-          const deltaBeta = rotation.beta - motionBaseline.current.beta;
-          const deltaGamma = rotation.gamma - motionBaseline.current.gamma;
-          setTilt({
-            x: clamp(-deltaBeta * 0.8, 24),
-            y: clamp(deltaGamma * 0.8, 24),
-          });
+          const deltaBeta = normalizeRadians(
+            rotation.beta - motionBaseline.current.beta
+          );
+          const deltaGamma = normalizeRadians(
+            rotation.gamma - motionBaseline.current.gamma
+          );
+          const targetX = clamp(
+            -deltaBeta * (180 / Math.PI) * 0.65,
+            24
+          );
+          const targetY = clamp(
+            deltaGamma * (180 / Math.PI) * 0.65,
+            24
+          );
+          filteredMotionTilt.current.x +=
+            (targetX - filteredMotionTilt.current.x) * 0.28;
+          filteredMotionTilt.current.y +=
+            (targetY - filteredMotionTilt.current.y) * 0.28;
+          tiltX.setValue(filteredMotionTilt.current.x);
+          tiltY.setValue(filteredMotionTilt.current.y);
         });
       })
       .catch(() => {
@@ -187,7 +185,7 @@ export default function CardDesignScreen() {
       active = false;
       subscription?.remove();
     };
-  }, []);
+  }, [tiltX, tiltY]);
 
   const panResponder = useMemo(
     () =>
@@ -200,21 +198,23 @@ export default function CardDesignScreen() {
           dragging.current = true;
         },
         onPanResponderMove: (_, gesture) => {
-          setTilt({
-            x: clamp(-gesture.dy * 0.55, 24),
-            y: clamp(gesture.dx * 0.55, 24),
-          });
+          tiltX.setValue(clamp(-gesture.dy * 0.55, 24));
+          tiltY.setValue(clamp(gesture.dx * 0.55, 24));
         },
         onPanResponderRelease: () => {
           dragging.current = false;
-          setTilt({ x: 0, y: 0 });
+          tiltX.setValue(0);
+          tiltY.setValue(0);
+          filteredMotionTilt.current = { x: 0, y: 0 };
         },
         onPanResponderTerminate: () => {
           dragging.current = false;
-          setTilt({ x: 0, y: 0 });
+          tiltX.setValue(0);
+          tiltY.setValue(0);
+          filteredMotionTilt.current = { x: 0, y: 0 };
         },
       }),
-    []
+    [tiltX, tiltY]
   );
 
   const styles = StyleSheet.create({
@@ -327,25 +327,6 @@ export default function CardDesignScreen() {
       right: 18,
       borderBottomLeftRadius: 2,
       borderBottomRightRadius: 2,
-    },
-    cardTexture: {
-      ...StyleSheet.absoluteFill,
-      overflow: 'hidden',
-    },
-    textureBubble: {
-      position: 'absolute',
-      borderRadius: 999,
-      borderWidth: 1,
-      opacity: 0.72,
-    },
-    textureBubbleHighlight: {
-      position: 'absolute',
-      left: '22%',
-      top: '16%',
-      width: '27%',
-      height: '24%',
-      borderRadius: 999,
-      backgroundColor: 'rgba(255,255,255,0.42)',
     },
     cardTop: {
       flexDirection: 'row',
@@ -474,21 +455,21 @@ export default function CardDesignScreen() {
       marginBottom: 10,
     },
     sectionMeta: { color: c.primaryDark, fontSize: 10, fontWeight: '800' },
-    skinGrid: { gap: 10, marginBottom: 16 },
-    skinRow: { flexDirection: 'row', gap: 10 },
+    skinGrid: { gap: 8, marginBottom: 16 },
+    skinRow: { flexDirection: 'row', gap: 8 },
     skinButton: {
       flex: 1,
-      padding: 9,
-      gap: 8,
-      borderRadius: 15,
+      padding: 7,
+      gap: 6,
+      borderRadius: 13,
       backgroundColor: c.surface,
       borderWidth: 2,
       borderColor: c.border,
     },
     skinSwatch: {
       width: '100%',
-      height: 58,
-      borderRadius: 10,
+      height: 48,
+      borderRadius: 9,
       borderWidth: 1,
       borderColor: 'rgba(255,255,255,0.28)',
       overflow: 'hidden',
@@ -502,17 +483,50 @@ export default function CardDesignScreen() {
     },
     skinSwatchLabel: {
       position: 'absolute',
-      left: 8,
-      bottom: 7,
+      left: 7,
+      bottom: 6,
       color: '#FFFFFF',
-      fontSize: 9,
+      fontSize: 8,
       fontWeight: '900',
       letterSpacing: 0.8,
     },
     skinCopy: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5 },
     skinText: { flex: 1 },
-    skinName: { color: c.text, fontSize: 12, fontWeight: '800' },
-    skinDescription: { color: c.textSecondary, fontSize: 10, marginTop: 3 },
+    skinName: { color: c.text, fontSize: 11, fontWeight: '800' },
+    skinDescription: { color: c.textSecondary, fontSize: 9, marginTop: 2 },
+    accentHeading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 9,
+    },
+    accentOptions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginBottom: 4,
+    },
+    accentOption: {
+      width: 32,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 16,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    accentSwatch: {
+      width: 21,
+      height: 21,
+      borderRadius: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    accentSwatchSelected: {
+      borderWidth: 2,
+      borderColor: c.surface,
+    },
     pagination: {
       flexDirection: 'row',
       justifyContent: 'center',
@@ -622,26 +636,7 @@ export default function CardDesignScreen() {
   };
 
   const renderCardTexture = () => (
-    <View style={styles.cardTexture} pointerEvents="none">
-      {cardBubbles.map((bubble, index) => (
-        <View
-          key={`${bubble.left}-${bubble.top}-${index}`}
-          style={[
-            styles.textureBubble,
-            {
-              left: `${bubble.left}%`,
-              top: `${bubble.top}%`,
-              width: bubble.size,
-              height: bubble.size,
-              borderColor: `${accent.color}66`,
-              backgroundColor: `${accent.color}20`,
-            },
-          ]}
-        >
-          <View style={styles.textureBubbleHighlight} />
-        </View>
-      ))}
-    </View>
+    <CardPatternOverlay pattern={skin.pattern} accent={accent.color} animated />
   );
 
   return (
@@ -664,9 +659,9 @@ export default function CardDesignScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.eyebrow}>MEMBER CARD</Text>
-        <Text style={styles.title}>VIP Pass Skins</Text>
+        <Text style={styles.title}>Choose your design</Text>
         <Text style={styles.subtitle}>
-          Choose an edition and make your OnePass card your own.
+          Pick a color and pattern. Your active design replaces the current card on Home.
         </Text>
 
         <View style={styles.previewPanel}>
@@ -703,11 +698,16 @@ export default function CardDesignScreen() {
                 {
                   transform: [
                     { perspective: 900 },
-                    { rotateX: `${tilt.x}deg` },
                     {
-                      rotateY: flipAngle.interpolate({
-                        inputRange: [0, 360],
-                        outputRange: [`${tilt.y}deg`, `${360 + tilt.y}deg`],
+                      rotateX: tiltX.interpolate({
+                        inputRange: [-24, 24],
+                        outputRange: ['-24deg', '24deg'],
+                      }),
+                    },
+                    {
+                      rotateY: Animated.add(flipAngle, tiltY).interpolate({
+                        inputRange: [-24, 384],
+                        outputRange: ['-24deg', '384deg'],
                       }),
                     },
                   ],
@@ -761,15 +761,14 @@ export default function CardDesignScreen() {
                 </View>
                 <View style={styles.cardBottom}>
                   <View style={[styles.avatar, { borderColor: accent.color }]}>
-                    {profilePhotoUri ? (
-                      <Image
-                        source={{
-                          uri: profilePhotoUri,
-                          headers: token
-                            ? { Authorization: `Bearer ${token}` }
-                            : undefined,
-                        }}
+                    {profilePhotoUri && !profilePhotoFailed ? (
+                      <AuthenticatedProfilePhoto
+                        photoUrl={profilePhotoUri}
+                        token={token}
+                        userId={user?.id}
+                        updatedAt={user?.updatedAt}
                         style={styles.avatarImage}
+                        onError={() => setProfilePhotoFailed(true)}
                       />
                     ) : (
                       <Text style={[styles.avatarInitials, { color: skin.textColor }]}>
@@ -910,6 +909,7 @@ export default function CardDesignScreen() {
                 ]}
                 onPress={() => {
                   setSelectedSkin(item.id);
+                  setSelectedAccent(item.defaultAccentId);
                   setIsApplied(false);
                 }}
                 accessibilityRole="button"
@@ -920,12 +920,51 @@ export default function CardDesignScreen() {
           </View>
         </View>
 
+        <View style={styles.accentHeading}>
+          <View>
+            <Text style={styles.sectionHeading}>Choose an accent</Text>
+            <Text style={styles.sectionSubheading}>Change the highlight color of your selected design.</Text>
+          </View>
+          <Text style={styles.sectionMeta}>{accent.label}</Text>
+        </View>
+        <View style={styles.accentOptions}>
+          {cardAccents.map((item) => {
+            const selected = selectedAccent === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                style={styles.accentOption}
+                onPress={() => {
+                  setSelectedAccent(item.id);
+                  setIsApplied(false);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Use ${item.label} accent`}
+                accessibilityState={{ selected }}
+              >
+                <View
+                  style={[
+                    styles.accentSwatch,
+                    { backgroundColor: item.color },
+                    selected && styles.accentSwatchSelected,
+                  ]}
+                >
+                  {selected && <MaterialCommunityIcons name="check" size={14} color="#172033" />}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <View style={styles.sectionRow}>
           <Text style={styles.sectionHeading}>Select edition</Text>
-          <Text style={styles.sectionMeta}>4 editions</Text>
+          <Text style={styles.sectionMeta}>{cardSkins.length} editions</Text>
         </View>
         <View style={styles.skinGrid}>
-          {[cardSkins.slice(0, 2), cardSkins.slice(2)].map((row, rowIndex) => (
+          {Array.from(
+            { length: Math.ceil(cardSkins.length / 2) },
+            (_, index) => cardSkins.slice(index * 2, index * 2 + 2)
+          ).map((row, rowIndex) => (
             <View key={rowIndex} style={styles.skinRow}>
               {row.map((item) => {
                 const selected = selectedSkin === item.id;
@@ -938,12 +977,14 @@ export default function CardDesignScreen() {
                     ]}
                     onPress={() => {
                       setSelectedSkin(item.id);
+                      setSelectedAccent(item.defaultAccentId);
                       setIsApplied(false);
                     }}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
                   >
                     <View style={[styles.skinSwatch, { backgroundColor: item.color }]}>
+                      <CardPatternOverlay pattern={item.pattern} accent={item.accent} />
                       <View
                         style={[
                           styles.skinSwatchStripe,

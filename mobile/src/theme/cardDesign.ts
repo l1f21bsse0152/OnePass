@@ -2,8 +2,34 @@ export type CardSkinId =
   | 'year'
   | 'christmas'
   | 'valentine'
-  | 'summer';
-export type CardAccentId = 'azure' | 'mint' | 'violet' | 'gold';
+  | 'summer'
+  | 'aurora'
+  | 'midnight'
+  | 'citrus'
+  | 'rose'
+  | 'carbon';
+export type CardAccentId =
+  | 'azure'
+  | 'mint'
+  | 'violet'
+  | 'gold'
+  | 'coral'
+  | 'aqua'
+  | 'lavender'
+  | 'rose'
+  | 'teal';
+export type CardPattern =
+  | 'diamonds'
+  | 'snow'
+  | 'hearts'
+  | 'waves'
+  | 'aurora'
+  | 'constellation'
+  | 'galaxy'
+  | 'sunburst'
+  | 'petals'
+  | 'circuit'
+  | 'carbon-fiber';
 
 export interface CardDesignSelection {
   skinId: CardSkinId;
@@ -23,38 +49,98 @@ export const cardSkins: {
   color: string;
   textColor: string;
   accent: string;
+  defaultAccentId: CardAccentId;
+  pattern: CardPattern;
 }[] = [
   {
     id: 'year',
     name: 'For Year',
     description: 'Annual Member',
-    color: '#4A32B8',
+    color: '#39277F',
     textColor: '#FFFFFF',
     accent: '#FCD34D',
+    defaultAccentId: 'gold',
+    pattern: 'diamonds',
   },
   {
     id: 'christmas',
     name: 'Christmas',
     description: 'Holiday Festive',
-    color: '#157147',
+    color: '#075B47',
     textColor: '#FFFFFF',
-    accent: '#FEF08A',
+    accent: '#A7F3D0',
+    defaultAccentId: 'mint',
+    pattern: 'snow',
   },
   {
     id: 'valentine',
     name: 'Valentine',
     description: 'Sweet Coral',
-    color: '#F43F5E',
+    color: '#B92F54',
     textColor: '#FFFFFF',
-    accent: '#FFE4E6',
+    accent: '#FFC2D1',
+    defaultAccentId: 'coral',
+    pattern: 'hearts',
   },
   {
     id: 'summer',
     name: 'Cool Summer',
     description: 'Breeze Ocean',
-    color: '#0284C7',
+    color: '#087D9D',
     textColor: '#FFFFFF',
-    accent: '#FEF08A',
+    accent: '#8DE7F5',
+    defaultAccentId: 'azure',
+    pattern: 'waves',
+  },
+  {
+    id: 'aurora',
+    name: 'Aurora',
+    description: 'Northern lights',
+    color: '#173A72',
+    textColor: '#FFFFFF',
+    accent: '#7DE7D2',
+    defaultAccentId: 'aqua',
+    pattern: 'aurora',
+  },
+  {
+    id: 'midnight',
+    name: 'Midnight',
+    description: 'Starlit navy',
+    color: '#151F3C',
+    textColor: '#FFFFFF',
+    accent: '#C4B5FD',
+    defaultAccentId: 'lavender',
+    pattern: 'galaxy',
+  },
+  {
+    id: 'citrus',
+    name: 'Citrus',
+    description: 'Golden hour',
+    color: '#A85F16',
+    textColor: '#FFFFFF',
+    accent: '#FDE68A',
+    defaultAccentId: 'gold',
+    pattern: 'sunburst',
+  },
+  {
+    id: 'rose',
+    name: 'Rose',
+    description: 'Petal blush',
+    color: '#873A62',
+    textColor: '#FFFFFF',
+    accent: '#FBCFE8',
+    defaultAccentId: 'rose',
+    pattern: 'petals',
+  },
+  {
+    id: 'carbon',
+    name: 'Carbon Fiber',
+    description: 'Woven graphite',
+    color: '#171C24',
+    textColor: '#FFFFFF',
+    accent: '#74E3D0',
+    defaultAccentId: 'teal',
+    pattern: 'carbon-fiber',
   },
 ];
 
@@ -67,6 +153,11 @@ export const cardAccents: {
   { id: 'mint', label: 'Mint', color: '#10B981' },
   { id: 'violet', label: 'Violet', color: '#818CF8' },
   { id: 'gold', label: 'Gold', color: '#F59E0B' },
+  { id: 'coral', label: 'Coral', color: '#FB7185' },
+  { id: 'aqua', label: 'Aqua', color: '#67E8D0' },
+  { id: 'lavender', label: 'Lavender', color: '#C4B5FD' },
+  { id: 'rose', label: 'Rose', color: '#FBCFE8' },
+  { id: 'teal', label: 'Teal', color: '#5EEAD4' },
 ];
 
 export function parseCardDesign(value: string | null): CardDesignSelection {

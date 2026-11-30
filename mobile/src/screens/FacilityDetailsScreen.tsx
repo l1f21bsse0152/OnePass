@@ -2,7 +2,6 @@ import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Linking,
   Pressable,
   ScrollView,
@@ -11,17 +10,22 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 
 import ScreenTexture from '../components/ScreenTexture';
+import FacilityPhoto from '../components/FacilityPhoto';
 import tileDepth from '../theme/tileDepth';
-import { categoryImage } from '../theme/assetImages';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import type { RootStackParamList } from '../navigation/RootStackParamList';
 import { goBackOr } from '../navigation/backNavigation';
+import {
+  getFavoriteFacilityIds,
+  toggleFavoriteFacility,
+} from '../services/favoriteFacilities';
 import {
   getFacility,
   purchaseFacilityPackage,
@@ -60,8 +64,10 @@ export default function FacilityDetailsScreen() {
       navigation.navigate('MainTabs', { screen: 'Explore' })
     );
   const { theme } = useTheme();
+  const { user } = useAuth();
   const c = theme.colors;
   const [facility, setFacility] = useState<Facility | null>(null);
+  const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
   const [buying, setBuying] = useState<FacilityPackageType | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +78,10 @@ export default function FacilityDetailsScreen() {
     setError(null);
     try {
       setFacility(await getFacility(route.params.facilityId));
+      if (user?.id) {
+        const favoriteIds = await getFavoriteFacilityIds(user.id);
+        setIsFavorite(favoriteIds.includes(route.params.facilityId));
+      }
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -81,7 +91,7 @@ export default function FacilityDetailsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [route.params.facilityId]);
+  }, [route.params.facilityId, user?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -119,6 +129,23 @@ export default function FacilityDetailsScreen() {
       );
     } finally {
       setBuying(null);
+    }
+  };
+
+  const handleToggleFavorite = async () => {
+    if (!facility || !user?.id) return;
+
+    try {
+      setIsFavorite(
+        await toggleFavoriteFacility(user.id, facility._id)
+      );
+    } catch (requestError) {
+      Alert.alert(
+        'Unable to update favorites',
+        requestError instanceof Error
+          ? requestError.message
+          : 'Please try again.'
+      );
     }
   };
 
@@ -213,6 +240,16 @@ export default function FacilityDetailsScreen() {
       backgroundColor: 'rgba(255,255,255,0.18)',
       borderWidth: 1,
       borderColor: 'rgba(255,255,255,0.2)',
+    },
+    favoriteButton: {
+      width: 46,
+      height: 46,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(255,255,255,0.18)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.28)',
     },
     accessBadge: {
       flexDirection: 'row',
@@ -426,10 +463,11 @@ export default function FacilityDetailsScreen() {
         <ScrollView contentContainerStyle={styles.content}>
           {error && <Text style={styles.error}>{error}</Text>}
           <View style={styles.hero}>
-            <Image
-              source={categoryImage(facility.category, facility.name)}
-              resizeMode="cover"
-              style={styles.heroImage}
+            <FacilityPhoto
+              name={facility.name}
+              category={facility.category}
+              photoUrl={facility.photos?.[0]}
+              style={[styles.heroImage, { opacity: 0.72 }]}
             />
             <View pointerEvents="none" style={styles.heroGlow} />
             <View pointerEvents="none" style={styles.heroGlowSmall} />
@@ -441,6 +479,23 @@ export default function FacilityDetailsScreen() {
                   color="#FFFFFF"
                 />
               </View>
+              <Pressable
+                style={styles.favoriteButton}
+                onPress={() => void handleToggleFavorite()}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isFavorite
+                    ? 'Remove facility from favorites'
+                    : 'Add facility to favorites'
+                }
+                accessibilityState={{ selected: isFavorite }}
+              >
+                <MaterialCommunityIcons
+                  name={isFavorite ? 'star' : 'star-outline'}
+                  size={23}
+                  color="#FFFFFF"
+                />
+              </Pressable>
             </View>
             <View style={styles.heroBottom}>
               <Text style={styles.name}>{facility.name}</Text>

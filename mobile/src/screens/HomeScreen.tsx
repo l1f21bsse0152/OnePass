@@ -2,9 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
-  Alert,
   Easing,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,7 +11,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
+import CardPatternOverlay from '../components/CardPatternOverlay';
+import OnePassMark from '../components/OnePassMark';
 import * as SecureStore from 'expo-secure-store';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -21,12 +21,13 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 
 import ScreenTexture from '../components/ScreenTexture';
+import FacilityPhoto from '../components/FacilityPhoto';
+import AuthenticatedProfilePhoto from '../components/AuthenticatedProfilePhoto';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import type { MainTabParamList } from '../navigation/MainTabParamList';
 import type { RootStackParamList } from '../navigation/RootStackParamList';
 import tileDepth from '../theme/tileDepth';
-import { categoryImage } from '../theme/assetImages';
 import {
   CARD_DESIGN_STORAGE_KEY,
   DEFAULT_CARD_DESIGN,
@@ -50,6 +51,12 @@ import {
   type WalletBalance,
   type WalletTransaction,
 } from '../services/onepass';
+import { API_ORIGIN } from '../services/api';
+import {
+  findActiveFacilityAccess,
+  formatFacilityTimeRemaining,
+  getFacilityAccessEndTime,
+} from '../utils/activeFacilityAccess';
 
 type HomeNavigation = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Home'>,
@@ -67,7 +74,7 @@ interface ActivityItem {
 }
 
 export default function HomeScreen() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { theme, isDark, toggleTheme } = useTheme();
   const navigation = useNavigation<HomeNavigation>();
   const c = theme.colors;
@@ -86,11 +93,13 @@ export default function HomeScreen() {
     FacilityPackageSubscription[]
   >([]);
   const [visits, setVisits] = useState<AccessVisit[]>([]);
+  const [now, setNow] = useState(Date.now);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [passStatus, setPassStatus] = useState<PassStatus | null>(null);
   const [homeCardDesign, setHomeCardDesign] =
     useState<CardDesignSelection>(DEFAULT_CARD_DESIGN);
   const [cardDesignError, setCardDesignError] = useState<string | null>(null);
+  const [profilePhotoFailed, setProfilePhotoFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -197,6 +206,8 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      setNow(Date.now());
+      const clock = setInterval(() => setNow(Date.now()), 30_000);
       SecureStore.getItemAsync(CARD_DESIGN_STORAGE_KEY)
         .then((savedDesign) => {
           if (!active) return;
@@ -214,9 +225,16 @@ export default function HomeScreen() {
       void loadHome();
       return () => {
         active = false;
+        clearInterval(clock);
+        setExpandedPackageType(null);
       };
     }, [loadHome])
   );
+
+  const activeFacilityAccess = findActiveFacilityAccess(visits, now);
+  const activeFacilityEndsAt = activeFacilityAccess
+    ? getFacilityAccessEndTime(activeFacilityAccess)
+    : null;
 
   const activity = useMemo(() => {
     const checkIns: ActivityItem[] = visits.map((visit) => ({
@@ -308,6 +326,9 @@ export default function HomeScreen() {
   ]);
 
   const firstName = user?.fullName?.trim().split(/\s+/)[0] || 'there';
+  const profilePhotoUri = user?.profilePhotoUrl
+    ? `${user.profilePhotoUrl.startsWith('http') ? '' : API_ORIGIN}${user.profilePhotoUrl}${user.profilePhotoUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(user.updatedAt ?? '')}`
+    : null;
   const homeCardSkin = getCardSkin(homeCardDesign.skinId);
   const homeCardAccent = getCardAccent(homeCardDesign.accentId);
   const initials = user?.fullName
@@ -320,15 +341,19 @@ export default function HomeScreen() {
   const greeting =
     hour < 12 ? 'Good Morning,' : hour < 18 ? 'Good Afternoon,' : 'Good Evening,';
 
+  useEffect(() => {
+    setProfilePhotoFailed(false);
+  }, [profilePhotoUri]);
+
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
-    content: { paddingBottom: 36 },
+    content: { paddingBottom: 120 },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingVertical: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       marginBottom: 8,
     },
     brandRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
@@ -336,7 +361,7 @@ export default function HomeScreen() {
       width: 38,
       height: 38,
       borderRadius: 13,
-      backgroundColor: c.primaryAction,
+      backgroundColor: c.brandMarkBackground,
       alignItems: 'center',
       justifyContent: 'center',
       ...tileDepth,
@@ -363,8 +388,10 @@ export default function HomeScreen() {
       borderColor: c.border,
       alignItems: 'center',
       justifyContent: 'center',
+      overflow: 'hidden',
     },
     avatarText: { color: c.primaryDark, fontSize: 13, fontWeight: '800' },
+    avatarImage: { width: '100%', height: '100%', borderRadius: 20 },
     greeting: { color: c.textSecondary, fontSize: 12, lineHeight: 16 },
     userName: {
       color: c.text,
@@ -373,8 +400,8 @@ export default function HomeScreen() {
       fontWeight: '800',
     },
     greetingRow: {
-      paddingHorizontal: 18,
-      paddingTop: 2,
+      paddingHorizontal: 14,
+      paddingTop: 0,
       paddingBottom: 8,
     },
     headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -388,62 +415,34 @@ export default function HomeScreen() {
       justifyContent: 'center',
       backgroundColor: c.surfaceSecondary,
     },
+    notificationBadge: {
+      position: 'absolute',
+      top: 5,
+      right: 5,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: c.danger,
+      borderWidth: 1,
+      borderColor: c.background,
+    },
     main: {
-      paddingHorizontal: 16,
-      paddingTop: 8,
+      paddingHorizontal: 12,
+      paddingTop: 4,
       gap: 20,
     },
     walletCardShell: {
-      borderRadius: 20,
+      borderRadius: 26,
       ...tileDepth,
     },
     walletCard: {
       overflow: 'hidden',
-      borderRadius: 20,
+      borderRadius: 26,
       backgroundColor: c.primaryAction,
       borderWidth: 1,
-      borderColor: c.primaryDark,
-      padding: 18,
-    },
-    walletAccent: {
-      position: 'absolute',
-      width: 220,
-      height: 220,
-      borderRadius: 110,
-      top: -105,
-      right: -80,
-      backgroundColor: 'rgba(57,184,253,0.42)',
-    },
-    walletAccentSecondary: {
-      position: 'absolute',
-      width: 125,
-      height: 125,
-      borderRadius: 64,
-      bottom: -82,
-      left: 92,
-      backgroundColor: 'rgba(255,255,255,0.1)',
-    },
-    walletTexture: {
-      ...StyleSheet.absoluteFill,
-      overflow: 'hidden',
-    },
-    walletTextureLine: {
-      position: 'absolute',
-      left: -40,
-      width: '130%',
-      height: 1,
-      transform: [{ rotate: '-27deg' }],
-      opacity: 0.42,
-    },
-    walletTextureRing: {
-      position: 'absolute',
-      width: 140,
-      height: 140,
-      right: -40,
-      top: -25,
-      borderRadius: 70,
-      borderWidth: 1,
-      opacity: 0.5,
+      borderColor: 'rgba(255,255,255,0.25)',
+      padding: 20,
+      minHeight: 208,
     },
     walletDesignError: {
       color: c.danger,
@@ -453,49 +452,108 @@ export default function HomeScreen() {
     walletTop: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      alignItems: 'flex-start',
+      alignItems: 'center',
     },
     walletLabel: {
       color: '#FFFFFF',
-      opacity: 0.9,
-      fontSize: 14,
-      lineHeight: 20,
+      opacity: 0.82,
+      fontSize: 11,
+      lineHeight: 16,
+      fontWeight: '800',
+      letterSpacing: 1.1,
+      textTransform: 'uppercase',
+    },
+    homeWalletIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(255,255,255,0.16)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.18)',
     },
     walletBalance: {
       color: '#FFFFFF',
-      fontSize: 32,
-      lineHeight: 40,
-      fontWeight: '800',
-      marginTop: 4,
+      fontSize: 34,
+      lineHeight: 42,
+      fontWeight: '900',
+      letterSpacing: -0.7,
+      marginTop: 12,
     },
     walletPill: {
       alignSelf: 'flex-start',
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: c.successAction,
       borderWidth: 1,
-      borderColor: c.success,
-      borderRadius: 20,
+      borderColor: 'rgba(255,255,255,0.22)',
+      borderRadius: 12,
       paddingHorizontal: 12,
-      paddingVertical: 5,
-      marginTop: 14,
+      paddingVertical: 7,
+      marginTop: 10,
+      backgroundColor: 'rgba(255,255,255,0.12)',
     },
-    walletPillText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+    walletPillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
     walletCardFooter: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginTop: 14,
-      paddingTop: 10,
+      marginTop: 13,
+      paddingTop: 11,
       borderTopWidth: 1,
       borderTopColor: 'rgba(255,255,255,0.2)',
     },
     walletCardFooterText: {
       color: '#FFFFFF',
-      fontSize: 12,
+      fontSize: 11,
       fontWeight: '700',
       opacity: 0.9,
     },
+    activeHoursCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 14,
+      borderRadius: 19,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      ...tileDepth,
+    },
+    activeHoursCardLive: {
+      borderColor: c.success + '66',
+      backgroundColor: c.successSoft,
+    },
+    activeHoursIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.primarySoft,
+    },
+    activeHoursCopy: { flex: 1, gap: 3 },
+    activeHoursTitle: { color: c.text, fontSize: 13, fontWeight: '800' },
+    activeHoursFacility: { color: c.textSecondary, fontSize: 11 },
+    activeHoursMeta: {
+      color: c.textSecondary,
+      fontSize: 10,
+      fontWeight: '600',
+    },
+    activeHoursBadge: {
+      borderRadius: 14,
+      paddingHorizontal: 9,
+      paddingVertical: 6,
+      backgroundColor: c.successSoft,
+    },
+    activeHoursBadgeInactive: { backgroundColor: c.surfaceSecondary },
+    activeHoursBadgeText: {
+      color: c.success,
+      fontSize: 9,
+      fontWeight: '900',
+      letterSpacing: 0.4,
+    },
+    activeHoursBadgeTextInactive: { color: c.textSecondary },
     section: { gap: 10 },
     sectionHeader: {
       flexDirection: 'row',
@@ -506,35 +564,31 @@ export default function HomeScreen() {
     sectionLink: { color: c.primaryDark, fontSize: 14, fontWeight: '600' },
     actionGrid: {
       flexDirection: 'row',
-      alignItems: 'center',
+      flexWrap: 'wrap',
+      alignItems: 'stretch',
       gap: 8,
       paddingBottom: 4,
     },
     actionCard: {
-      minHeight: 43,
+      width: '47%',
+      minHeight: 48,
       flexDirection: 'row',
-      flexShrink: 0,
+      flexShrink: 1,
       alignItems: 'center',
-      justifyContent: 'center',
+      justifyContent: 'flex-start',
       gap: 8,
-      backgroundColor: c.surface,
+      backgroundColor: c.surfaceSecondary,
       borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: 16,
-      paddingHorizontal: 11,
+      borderColor: `${c.primary}38`,
+      borderRadius: 15,
+      paddingHorizontal: 9,
       paddingVertical: 7,
-      shadowColor: '#0F172A',
-      shadowOpacity: 0.05,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 2,
-      ...tileDepth,
     },
     actionCardDisabled: { opacity: 0.5 },
     actionIconCircle: {
       width: 27,
       height: 27,
-      borderRadius: 9,
+      borderRadius: 10,
       backgroundColor: c.primarySoft,
       alignItems: 'center',
       justifyContent: 'center',
@@ -550,7 +604,7 @@ export default function HomeScreen() {
       textTransform: 'uppercase',
       letterSpacing: 0.4,
     },
-    actionTitle: { color: c.text, fontSize: 12, fontWeight: '700' },
+    actionTitle: { flex: 1, color: c.text, fontSize: 11, fontWeight: '700' },
     actionStatus: {
       color: c.textSecondary,
       fontSize: 10,
@@ -1022,9 +1076,10 @@ export default function HomeScreen() {
         accessibilityLabel={`${facility.name}, ${facility.category}, ${facility.city}`}
       >
         <View style={styles.facilityTickerImage}>
-          <Image
-            source={categoryImage(facility.category, facility.name)}
-            resizeMode="cover"
+          <FacilityPhoto
+            name={facility.name}
+            category={facility.category}
+            photoUrl={facility.photos?.[0]}
             style={styles.facilityTickerPhoto}
           />
         </View>
@@ -1078,11 +1133,7 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <View style={styles.brandRow}>
             <View style={styles.brandMark}>
-              <MaterialCommunityIcons
-                name="key-variant"
-                size={21}
-                color={c.onPrimaryAction}
-              />
+              <OnePassMark size={30} />
             </View>
             <View>
               <Text style={styles.brandName}>OnePass</Text>
@@ -1105,20 +1156,16 @@ export default function HomeScreen() {
             </Pressable>
             <Pressable
               style={styles.headerButton}
-              onPress={() =>
-                Alert.alert(
-                  'Notifications',
-                  'You are all caught up. OnePass notifications are not configured yet.'
-                )
-              }
+              onPress={() => navigation.navigate('Notifications')}
               accessibilityRole="button"
-              accessibilityLabel="Notifications"
+              accessibilityLabel="Open notifications"
             >
               <MaterialCommunityIcons
                 name="bell-outline"
                 size={20}
                 color={c.primaryDark}
               />
+              <View style={styles.notificationBadge} />
             </Pressable>
           <Pressable
             style={styles.profileButton}
@@ -1127,7 +1174,18 @@ export default function HomeScreen() {
             accessibilityLabel="Open profile"
           >
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials}</Text>
+              {profilePhotoUri && !profilePhotoFailed ? (
+                <AuthenticatedProfilePhoto
+                  photoUrl={profilePhotoUri}
+                  token={token}
+                  userId={user?.id}
+                  updatedAt={user?.updatedAt}
+                  style={styles.avatarImage}
+                  onError={() => setProfilePhotoFailed(true)}
+                />
+              ) : (
+                <Text style={styles.avatarText}>{initials}</Text>
+              )}
             </View>
           </Pressable>
           </View>
@@ -1162,34 +1220,11 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel="Open wallet and points balance"
             >
-              <View pointerEvents="none" style={styles.walletAccent} />
-              <View pointerEvents="none" style={styles.walletAccentSecondary} />
-              <View pointerEvents="none" style={styles.walletTexture}>
-                <View
-                  style={[
-                    styles.walletTextureLine,
-                    { top: '24%', backgroundColor: homeCardAccent.color },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.walletTextureLine,
-                    { top: '51%', backgroundColor: homeCardAccent.color },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.walletTextureLine,
-                    { top: '78%', backgroundColor: homeCardAccent.color },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.walletTextureRing,
-                    { borderColor: homeCardAccent.color },
-                  ]}
-                />
-              </View>
+              <CardPatternOverlay
+                pattern={homeCardSkin.pattern}
+                accent={homeCardAccent.color}
+                animated
+              />
               <View style={styles.walletTop}>
                 <View>
                   <Text
@@ -1216,16 +1251,20 @@ export default function HomeScreen() {
                     </Text>
                   )}
                 </View>
-                <MaterialCommunityIcons
-                  name="wallet-outline"
-                  size={40}
-                  color={homeCardSkin.textColor}
-                />
+                <View style={styles.homeWalletIcon}>
+                  <MaterialCommunityIcons
+                    name="wallet-outline"
+                    size={23}
+                    color={homeCardSkin.textColor}
+                  />
+                </View>
               </View>
               <View
                 style={[
                   styles.walletPill,
-                  { backgroundColor: homeCardAccent.color, borderColor: homeCardAccent.color },
+                  {
+                    borderColor: `${homeCardAccent.color}99`,
+                  },
                 ]}
               >
                 <Text style={[styles.walletPillText, { color: '#FFFFFF' }]}>
@@ -1265,13 +1304,68 @@ export default function HomeScreen() {
             </Text>
           )}
 
+          <Pressable
+            style={[
+              styles.activeHoursCard,
+              activeFacilityAccess && styles.activeHoursCardLive,
+            ]}
+            onPress={() => navigation.navigate('ActiveFacilityHours')}
+            accessibilityRole="button"
+            accessibilityLabel={
+              activeFacilityAccess
+                ? `View active facility access at ${activeFacilityAccess.facility.name}`
+                : 'View active facility hours'
+            }
+          >
+            <View style={styles.activeHoursIcon}>
+              <MaterialCommunityIcons
+                name="clock-outline"
+                size={21}
+                color={activeFacilityAccess ? c.success : c.primaryDark}
+              />
+            </View>
+            <View style={styles.activeHoursCopy}>
+              <Text style={styles.activeHoursTitle}>Active facility hours</Text>
+              <Text style={styles.activeHoursFacility} numberOfLines={1}>
+                {activeFacilityAccess?.facility.name ??
+                  (loading && visits.length === 0
+                    ? 'Checking your current access…'
+                    : 'No active facility visit')}
+              </Text>
+              {activeFacilityAccess && activeFacilityEndsAt !== null ? (
+                <Text style={styles.activeHoursMeta}>
+                  {formatFacilityTimeRemaining(activeFacilityEndsAt, now)} · ends{' '}
+                  {new Date(activeFacilityEndsAt).toLocaleTimeString(undefined, {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                </Text>
+              ) : (
+                <Text style={styles.activeHoursMeta}>
+                  Tap to view your active access details
+                </Text>
+              )}
+            </View>
+            <View
+              style={[
+                styles.activeHoursBadge,
+                !activeFacilityAccess && styles.activeHoursBadgeInactive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.activeHoursBadgeText,
+                  !activeFacilityAccess && styles.activeHoursBadgeTextInactive,
+                ]}
+              >
+                {activeFacilityAccess ? 'ACTIVE' : 'VIEW'}
+              </Text>
+            </View>
+          </Pressable>
+
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Quick Actions</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.actionGrid}
-            >
+            <View style={styles.actionGrid}>
               {shortcuts.map((shortcut) => (
                 <Pressable
                   key={shortcut.label}
@@ -1301,7 +1395,7 @@ export default function HomeScreen() {
                   </Text>
                 </Pressable>
               ))}
-            </ScrollView>
+            </View>
           </View>
 
           <View style={styles.section}>
@@ -1601,14 +1695,10 @@ export default function HomeScreen() {
                             <View
                               style={[
                                 styles.packageBrandIcon,
-                                { backgroundColor: `${accent}24` },
+                                { backgroundColor: c.brandMarkBackground },
                               ]}
                             >
-                              <MaterialCommunityIcons
-                                name="infinity"
-                                size={20}
-                                color={accent}
-                              />
+                              <OnePassMark size={24} />
                             </View>
                             <Text style={styles.packageBrand}>OnePass</Text>
                             <Text

@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
 import {
   useFocusEffect,
   useNavigation,
@@ -187,7 +187,7 @@ export default function OnePassPassesScreen() {
       borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: `${accent}24`,
+      backgroundColor: c.brandMarkBackground,
     },
     brand: {
       flex: 1,
@@ -313,7 +313,7 @@ export default function OnePassPassesScreen() {
                   <MaterialCommunityIcons
                     name="infinity"
                     size={20}
-                    color={accent}
+                    color={c.brandMarkForeground}
                   />
                 </View>
                 <Text style={styles.brand}>OnePass</Text>

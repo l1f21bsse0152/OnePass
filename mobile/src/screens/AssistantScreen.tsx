@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -11,8 +11,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
 
@@ -21,6 +22,7 @@ import { useTheme } from '../context/ThemeContext';
 import ScreenTexture from '../components/ScreenTexture';
 import tileDepth from '../theme/tileDepth';
 import type { MainTabParamList } from '../navigation/MainTabParamList';
+import { apiRequest } from '../services/api';
 import {
   getFacilities,
   getMonthlyHistory,
@@ -42,6 +44,13 @@ type Message = {
   createdAt: Date;
 };
 
+type ChatRecord = {
+  id: string;
+  title: string;
+  createdAt: string;
+  messages: Message[];
+};
+
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 const promptOptions: { label: string; icon: IconName }[] = [
@@ -54,6 +63,10 @@ const promptOptions: { label: string; icon: IconName }[] = [
   { label: 'Top-up options', icon: 'wallet-plus-outline' },
   { label: 'Opening hours', icon: 'clock-outline' },
   { label: 'Workout routine', icon: 'dumbbell' },
+  { label: 'Study tips', icon: 'school-outline' },
+  { label: 'Travel safety', icon: 'shield-airplane-outline' },
+  { label: 'Password security', icon: 'lock-outline' },
+  { label: 'What can you do?', icon: 'robot-outline' },
 ];
 
 const facilitySummary = (facility: Facility) => {
@@ -82,12 +95,69 @@ export default function AssistantScreen() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: `Hello ${user?.fullName?.split(' ')[0] || 'there'}! I can look up your live wallet balance, OnePass-enabled facilities and hourly rates, facility packages, active pass status, and this month's activity. Opening hours and general AI-generated advice are not connected yet.`,
+      text: `Hello ${user?.fullName?.split(' ')[0] || 'there'}! I can answer general questions and help with your wallet, facilities, packages, active pass, monthly activity, account security, and OnePass dashboard features.`,
       createdAt: new Date(),
     },
   ]);
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(false);
+  const [chatHistory, setChatHistory] = useState<ChatRecord[]>([]);
+  const [historyVisible, setHistoryVisible] = useState(false);
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
+
+  const historyKey = `onepass_ai_history_${user?.id || 'guest'}`;
+
+  const welcomeMessage = (): Message => ({
+    id: 'welcome',
+    role: 'assistant',
+    text: `Hello ${user?.fullName?.split(' ')[0] || 'there'}! I can answer general questions and help with your wallet, facilities, packages, active pass, monthly activity, account security, and OnePass dashboard features.`,
+    createdAt: new Date(),
+  });
+
+  useEffect(() => {
+    SecureStore.getItemAsync(historyKey)
+      .then((saved) => {
+        if (!saved) return;
+        const parsed = JSON.parse(saved) as ChatRecord[];
+        setChatHistory(
+          parsed.map((chat) => ({
+            ...chat,
+            messages: chat.messages.map((message) => ({
+              ...message,
+              createdAt: new Date(message.createdAt),
+            })),
+          }))
+        );
+      })
+      .catch(() => {});
+  }, [historyKey]);
+
+  const saveHistory = (history: ChatRecord[]) => {
+    setChatHistory(history);
+    void SecureStore.setItemAsync(historyKey, JSON.stringify(history)).catch(() => {});
+  };
+
+  const archiveAndReset = () => {
+    const userMessages = messages.filter((message) => message.role === 'user');
+    if (userMessages.length > 0) {
+      const firstQuestion = userMessages[0].text.replace(/\s+/g, ' ').slice(0, 44);
+      const record: ChatRecord = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        title: firstQuestion.length < userMessages[0].text.length ? `${firstQuestion}…` : firstQuestion,
+        createdAt: new Date().toISOString(),
+        messages,
+      };
+      saveHistory([record, ...chatHistory].slice(0, 30));
+    }
+    setMessages([welcomeMessage()]);
+    setDraft('');
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('blur', archiveAndReset);
+    return unsubscribe;
+  }, [navigation, messages, chatHistory, user]);
 
   const addMessage = (role: Message['role'], text: string) => {
     setMessages((current) => [
@@ -110,6 +180,24 @@ export default function AssistantScreen() {
     return result.facilities.filter(
       (facility) => facility.accessEnabled !== false
     );
+  };
+
+  const askUniversalAssistant = async (prompt: string) => {
+    const response = await apiRequest<{
+      success: boolean;
+      data: { answer: string; suggestions?: string[] };
+    }>('/assistant/query', {
+      method: 'POST',
+      body: JSON.stringify({ question: prompt }),
+    });
+    if (!response.success || !response.data) {
+      throw new Error('The assistant could not answer that question.');
+    }
+
+    const followUps = response.data.suggestions?.length
+      ? `\n\nYou might also ask:\n${response.data.suggestions.map((item) => `• ${item}`).join('\n')}`
+      : '';
+    addMessage('assistant', `${response.data.answer}${followUps}`);
   };
 
   const handlePrompt = async (prompt: string) => {
@@ -206,10 +294,7 @@ export default function AssistantScreen() {
           );
         }
       } else if (/hour|open|schedule|time/.test(normalizedPrompt)) {
-        addMessage(
-          'assistant',
-          'Opening and closing times are not included in the facility data yet. I can show each facility’s points-per-hour rate and its weekly/monthly package details.'
-        );
+        await askUniversalAssistant(prompt);
       } else if (/facility|venue|near|location|map/.test(normalizedPrompt)) {
         const availableFacilities = (await loadAccessFacilities()).slice(0, 8);
         addMessage(
@@ -221,15 +306,9 @@ export default function AssistantScreen() {
             : 'There are no OnePass-enabled facilities available right now.'
         );
       } else if (/workout|routine|exercise|training/.test(normalizedPrompt)) {
-        addMessage(
-          'assistant',
-          'Personalized workout plans require an AI service, which is not connected yet. I can still find OnePass fitness facilities, hourly rates, and available packages.'
-        );
+        await askUniversalAssistant(prompt);
       } else {
-        addMessage(
-          'assistant',
-          'I can answer questions about your wallet balance, facilities and hourly rates, facility packages, active passes, monthly activity, and top-up availability. General AI chat is not connected yet.'
-        );
+        await askUniversalAssistant(prompt);
       }
     } catch (requestError) {
       addMessage(
@@ -253,17 +332,36 @@ export default function AssistantScreen() {
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: c.surface },
     header: {
-      minHeight: 66,
+      minHeight: 72,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingVertical: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
       backgroundColor: c.surface,
       borderBottomWidth: 1,
       borderBottomColor: c.border,
+      elevation: 3,
+      shadowColor: '#142C4B',
+      shadowOpacity: 0.06,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 3 },
     },
-    headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 9,
+      flex: 1,
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    headerCopy: { flex: 1, flexShrink: 1, minWidth: 0 },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      flexShrink: 0,
+    },
     iconButton: {
       width: 40,
       height: 40,
@@ -271,23 +369,48 @@ export default function AssistantScreen() {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    headerTitle: { color: c.primaryDark, fontSize: 18, fontWeight: '800' },
+    headerHistoryButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.surfaceSecondary,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    headerTitle: { color: c.primaryDark, fontSize: 17, fontWeight: '800' },
     headerStatus: {
       color: c.textSecondary,
-      fontSize: 11,
-      marginTop: 3,
+      fontSize: 10,
+      marginTop: 4,
+      letterSpacing: 0.1,
     },
     body: { flex: 1, width: '100%', maxWidth: 900, alignSelf: 'center' },
-    content: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 18 },
-    welcome: { alignItems: 'center', marginBottom: 20 },
+    content: { paddingHorizontal: 18, paddingTop: 26, paddingBottom: 22 },
+    welcome: {
+      alignItems: 'center',
+      marginBottom: 22,
+      paddingHorizontal: 14,
+      paddingVertical: 20,
+      borderRadius: 22,
+      backgroundColor: c.surfaceSecondary,
+      borderWidth: 1,
+      borderColor: c.border + '88',
+    },
     botAvatar: {
-      width: 60,
-      height: 60,
-      borderRadius: 30,
+      width: 62,
+      height: 62,
+      borderRadius: 22,
       backgroundColor: c.primaryAction,
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: 14,
+      marginBottom: 13,
+      shadowColor: c.primaryAction,
+      shadowOpacity: 0.22,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 5 },
+      elevation: 4,
     },
     welcomeTitle: {
       color: c.primaryDark,
@@ -304,14 +427,14 @@ export default function AssistantScreen() {
       textAlign: 'center',
       maxWidth: 380,
     },
-    prompts: { gap: 8, paddingHorizontal: 4, paddingBottom: 20 },
+    prompts: { gap: 9, paddingHorizontal: 3, paddingBottom: 20 },
     prompt: {
       minHeight: 40,
       backgroundColor: c.surfaceSecondary,
       borderWidth: 1,
       borderColor: c.border,
-      borderRadius: 22,
-      paddingHorizontal: 14,
+      borderRadius: 14,
+      paddingHorizontal: 13,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 7,
@@ -323,7 +446,7 @@ export default function AssistantScreen() {
       ...tileDepth,
     },
     promptText: { color: c.text, fontSize: 12, fontWeight: '600' },
-    chat: { gap: 18, paddingBottom: 8 },
+    chat: { gap: 15, paddingBottom: 10 },
     messageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
     messageAvatar: {
       width: 34,
@@ -339,7 +462,7 @@ export default function AssistantScreen() {
       backgroundColor: c.surfaceSecondary,
       borderWidth: 1,
       borderColor: c.border + '55',
-      borderRadius: 18,
+      borderRadius: 17,
       borderTopLeftRadius: 4,
       padding: 14,
       shadowColor: '#0F172A',
@@ -349,13 +472,20 @@ export default function AssistantScreen() {
       elevation: 1,
       ...tileDepth,
     },
-    messageText: { color: c.text, fontSize: 14, lineHeight: 21 },
+    messageText: {
+      color: c.text,
+      fontSize: 14,
+      lineHeight: 21,
+      textAlign: 'left',
+    },
     messageTime: {
       color: c.textSecondary,
       fontSize: 10,
       marginTop: 5,
       marginLeft: 4,
     },
+    assistantMessageTime: { alignSelf: 'flex-start' },
+    userMessageTime: { alignSelf: 'flex-end' },
     userMessageRow: {
       flexDirection: 'row',
       justifyContent: 'flex-end',
@@ -365,7 +495,7 @@ export default function AssistantScreen() {
     userMessageContent: { maxWidth: '82%', alignItems: 'flex-end' },
     userBubble: {
       backgroundColor: c.primaryAction,
-      borderRadius: 18,
+      borderRadius: 17,
       borderTopRightRadius: 4,
       padding: 14,
       shadowColor: '#0F172A',
@@ -379,6 +509,7 @@ export default function AssistantScreen() {
       color: c.onPrimaryAction,
       fontSize: 14,
       lineHeight: 21,
+      textAlign: 'right',
     },
     userAvatar: {
       width: 34,
@@ -393,16 +524,21 @@ export default function AssistantScreen() {
     },
     typing: { paddingHorizontal: 14, paddingVertical: 12 },
     composer: {
-      minHeight: 72,
+      minHeight: 76,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 9,
-      paddingHorizontal: 16,
-      paddingTop: 10,
-      paddingBottom: 12,
+      paddingHorizontal: 14,
+      paddingTop: 11,
+      paddingBottom: 13,
       backgroundColor: c.surface,
       borderTopWidth: 1,
       borderTopColor: c.border,
+      elevation: 8,
+      shadowColor: '#142C4B',
+      shadowOpacity: 0.06,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: -3 },
     },
     composerInput: {
       flex: 1,
@@ -426,6 +562,84 @@ export default function AssistantScreen() {
       justifyContent: 'center',
     },
     sendButtonDisabled: { opacity: 0.45 },
+    endChatButton: {
+      width: 78,
+      height: 40,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surfaceSecondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    endChatText: {
+      color: '#B54747',
+      fontSize: 10,
+      fontWeight: '800',
+    },
+    historyModal: {
+      flex: 1,
+      backgroundColor: c.surface,
+    },
+    historyHeader: {
+      minHeight: 66,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    historyTitle: {
+      color: c.primaryDark,
+      fontSize: 18,
+      fontWeight: '800',
+    },
+    historyBody: {
+      flex: 1,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+    },
+    historyEmpty: {
+      alignItems: 'center',
+      paddingVertical: 70,
+    },
+    historyEmptyText: {
+      color: c.textSecondary,
+      textAlign: 'center',
+      marginTop: 12,
+      lineHeight: 20,
+    },
+    historyItem: {
+      padding: 14,
+      marginBottom: 10,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surfaceSecondary,
+    },
+    historyItemTitle: {
+      color: c.text,
+      fontSize: 14,
+      fontWeight: '800',
+      marginBottom: 5,
+    },
+    historyItemMeta: {
+      color: c.textSecondary,
+      fontSize: 11,
+    },
+    readOnlyBadge: {
+      alignSelf: 'flex-start',
+      marginTop: 8,
+      color: c.primaryDark,
+      backgroundColor: c.primaryAction + '18',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 10,
+      overflow: 'hidden',
+      fontSize: 10,
+      fontWeight: '800',
+    },
   });
 
   const formatMessageTime = (date: Date) =>
@@ -453,30 +667,37 @@ export default function AssistantScreen() {
                 color={c.secondaryDark}
               />
             </Pressable>
-            <View>
-              <Text style={styles.headerTitle}>AI Assistant</Text>
-              <Text style={styles.headerStatus}>
-                Live OnePass data · AI chat not connected
+            <View style={styles.headerCopy}>
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                AI Assistant
+              </Text>
+              <Text style={styles.headerStatus} numberOfLines={1} ellipsizeMode="tail">
+                OnePass · General AI
               </Text>
             </View>
           </View>
-          <Pressable
-            style={styles.iconButton}
-            onPress={() =>
-              Alert.alert(
-                'Chat history',
-                'This conversation is stored only while the screen is open.'
-              )
-            }
-            accessibilityRole="button"
-            accessibilityLabel="Chat history"
-          >
-            <MaterialCommunityIcons
-              name="history"
-              size={21}
-              color={c.secondaryDark}
-            />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              style={styles.endChatButton}
+              onPress={archiveAndReset}
+              accessibilityRole="button"
+              accessibilityLabel="End chat"
+            >
+              <Text style={styles.endChatText}>End chat</Text>
+            </Pressable>
+            <Pressable
+              style={styles.headerHistoryButton}
+              onPress={() => setHistoryVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Chat history"
+            >
+              <MaterialCommunityIcons
+                name="history"
+                size={21}
+                color={c.secondaryDark}
+              />
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.body}>
@@ -497,8 +718,8 @@ export default function AssistantScreen() {
               </Text>
               <Text style={styles.welcomeText}>
                 Check your wallet, find access-enabled facilities and package
-                prices, review pass status, or see your monthly activity. Opening
-                hours and general AI advice are not available yet.
+                prices, review pass status, or see your monthly activity. Ask
+                general questions about study, travel, coding, health, or security too.
               </Text>
             </View>
 
@@ -540,7 +761,7 @@ export default function AssistantScreen() {
                       <View style={styles.messageBubble}>
                         <Text style={styles.messageText}>{message.text}</Text>
                       </View>
-                      <Text style={styles.messageTime}>
+                      <Text style={[styles.messageTime, styles.assistantMessageTime]}>
                         {formatMessageTime(message.createdAt)}
                       </Text>
                     </View>
@@ -553,7 +774,7 @@ export default function AssistantScreen() {
                           {message.text}
                         </Text>
                       </View>
-                      <Text style={styles.messageTime}>
+                      <Text style={[styles.messageTime, styles.userMessageTime]}>
                         {formatMessageTime(message.createdAt)}
                       </Text>
                     </View>
@@ -614,6 +835,104 @@ export default function AssistantScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      <Modal
+        visible={historyVisible}
+        animationType="slide"
+        onRequestClose={() => {
+          setHistoryVisible(false);
+          setSelectedHistoryId(null);
+        }}
+      >
+        <SafeAreaView style={styles.historyModal} edges={['top', 'bottom']}>
+          <View style={styles.historyHeader}>
+            <Pressable
+              style={styles.iconButton}
+              onPress={() => {
+                if (selectedHistoryId) setSelectedHistoryId(null);
+                else {
+                  setHistoryVisible(false);
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={selectedHistoryId ? 'Back to chat history' : 'Close chat history'}
+            >
+              <MaterialCommunityIcons
+                name={selectedHistoryId ? 'arrow-left' : 'close'}
+                size={22}
+                color={c.secondaryDark}
+              />
+            </Pressable>
+            <Text style={styles.historyTitle}>
+              {selectedHistoryId ? 'Saved conversation' : 'Chat history'}
+            </Text>
+            <View style={{ width: 40 }} />
+          </View>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.historyBody}
+            keyboardShouldPersistTaps="handled"
+          >
+            {selectedHistoryId ? (
+              (() => {
+                const chat = chatHistory.find((item) => item.id === selectedHistoryId);
+                if (!chat) return null;
+                return (
+                  <View style={styles.chat}>
+                    <Text style={styles.readOnlyBadge}>READ-ONLY CONVERSATION</Text>
+                    {chat.messages.map((message) =>
+                      message.role === 'assistant' ? (
+                        <View key={message.id} style={styles.messageRow}>
+                          <View style={styles.messageAvatar}>
+                            <MaterialCommunityIcons name="robot-outline" size={18} color={c.onPrimaryAction} />
+                          </View>
+                          <View style={styles.messageContent}>
+                            <View style={styles.messageBubble}>
+                              <Text style={styles.messageText}>{message.text}</Text>
+                            </View>
+                          </View>
+                        </View>
+                      ) : (
+                        <View key={message.id} style={styles.userMessageRow}>
+                          <View style={styles.userMessageContent}>
+                            <View style={styles.userBubble}>
+                              <Text style={styles.userMessageText}>{message.text}</Text>
+                            </View>
+                          </View>
+                          <View style={styles.userAvatar}>
+                            <MaterialCommunityIcons name="account-outline" size={18} color={c.textSecondary} />
+                          </View>
+                        </View>
+                      )
+                    )}
+                  </View>
+                );
+              })()
+            ) : chatHistory.length > 0 ? (
+              chatHistory.map((chat) => (
+                <Pressable
+                  key={chat.id}
+                  style={styles.historyItem}
+                  onPress={() => setSelectedHistoryId(chat.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open conversation ${chat.title}`}
+                >
+                  <Text style={styles.historyItemTitle}>{chat.title}</Text>
+                  <Text style={styles.historyItemMeta}>
+                    {new Date(chat.createdAt).toLocaleString()} · {chat.messages.length} messages
+                  </Text>
+                </Pressable>
+              ))
+            ) : (
+              <View style={styles.historyEmpty}>
+                <MaterialCommunityIcons name="history" size={42} color={c.textSecondary} />
+                <Text style={styles.historyEmptyText}>
+                  Closed chats will appear here.{' \n'}History conversations are read-only.
+                </Text>
+              </View>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }

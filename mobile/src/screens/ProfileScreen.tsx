@@ -2,7 +2,6 @@ import React from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '../components/ModernIcon';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -21,6 +20,7 @@ import {
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import ScreenTexture from '../components/ScreenTexture';
+import AuthenticatedProfilePhoto from '../components/AuthenticatedProfilePhoto';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import type { MainTabParamList } from '../navigation/MainTabParamList';
@@ -40,6 +40,7 @@ export default function ProfileScreen() {
   const { theme, isDark, toggleTheme } = useTheme();
   const c = theme.colors;
   const [photoUploading, setPhotoUploading] = React.useState(false);
+  const [photoFailed, setPhotoFailed] = React.useState(false);
 
   const initials = (user?.fullName ?? 'OnePass')
     .split(/\s+/)
@@ -50,6 +51,10 @@ export default function ProfileScreen() {
   const profilePhotoUri = user?.profilePhotoUrl
     ? `${user.profilePhotoUrl.startsWith('http') ? '' : API_ORIGIN}${user.profilePhotoUrl}${user.profilePhotoUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(user.updatedAt ?? '')}`
     : null;
+
+  React.useEffect(() => {
+    setPhotoFailed(false);
+  }, [profilePhotoUri]);
 
   const chooseProfilePhoto = async () => {
     setPhotoUploading(true);
@@ -110,7 +115,7 @@ export default function ProfileScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
-    content: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 36 },
+    content: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 120 },
     topBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -124,7 +129,7 @@ export default function ProfileScreen() {
       borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: c.primaryDark,
+      backgroundColor: c.brandMarkBackground,
       ...tileDepth,
     },
     brandName: { color: c.primaryDark, fontSize: 18, fontWeight: '900' },
@@ -388,7 +393,11 @@ export default function ProfileScreen() {
         <View style={styles.topBar}>
           <View style={styles.brand}>
             <View style={styles.brandMark}>
-              <MaterialCommunityIcons name="infinity" size={22} color="#FFFFFF" />
+              <MaterialCommunityIcons
+                name="infinity"
+                size={22}
+                color={c.brandMarkForeground}
+              />
             </View>
             <Text style={styles.brandName}>OnePass</Text>
           </View>
@@ -420,15 +429,14 @@ export default function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel="Change profile picture"
             >
-              {profilePhotoUri ? (
-                <Image
-                  source={{
-                    uri: profilePhotoUri,
-                    headers: token
-                      ? { Authorization: `Bearer ${token}` }
-                      : undefined,
-                  }}
+              {profilePhotoUri && !photoFailed ? (
+                <AuthenticatedProfilePhoto
+                  photoUrl={profilePhotoUri}
+                  token={token}
+                  userId={user?.id}
+                  updatedAt={user?.updatedAt}
                   style={styles.avatarImage}
+                  onError={() => setPhotoFailed(true)}
                 />
               ) : (
                 <Text style={styles.initials}>{initials}</Text>

@@ -16,7 +16,7 @@ export default function WalletNavigator() {
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
-        animation: 'slide_from_right',
+        animation: 'fade',
       }}
     >
       <Stack.Screen name="WalletHome" component={WalletScreen} />
