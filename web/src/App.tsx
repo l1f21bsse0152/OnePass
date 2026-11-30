@@ -1,31 +1,43 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
+  BadgeCheck,
+  Bot,
+  Building,
   Building2,
   Camera,
+  ChartNoAxesCombined,
   Check,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  CircleUserRound,
   CreditCard,
+  Download,
   Eye,
   EyeOff,
-  LayoutDashboard,
   KeyRound,
+  LockKeyhole,
   LogOut,
+  Mail,
   MapPin,
   Moon,
+  PanelsTopLeft,
   Pencil,
   Plus,
   QrCode,
   Search,
   Save,
+  ScanLine,
+  Send,
   ShieldCheck,
   Sun,
   Users,
+  UsersRound,
+  WalletCards,
   X,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -44,6 +56,14 @@ interface DashboardUser {
 interface Session {
   token: string
   user: DashboardUser
+}
+
+function OnePassBrandMark({ className = '' }: { className?: string }) {
+  return (
+    <div className={`brand-mark ${className}`.trim()}>
+      <img src="/onepass-mark.svg" alt="" />
+    </div>
+  )
 }
 
 interface Paged<T> {
@@ -89,6 +109,18 @@ interface AccessInfo {
   hoursUsed?: number | null
   accessMethod?: string | null
   accessedAt?: string
+}
+
+interface FacilityQrRecord {
+  id: string
+  status: string
+  createdAt: string
+  expiresAt: string | null
+}
+
+interface FacilityQrManagementData {
+  activeQr: (FacilityQrRecord & { token: string | null }) | null
+  history: Paged<FacilityQrRecord>
 }
 
 interface ProfileInfo extends DashboardUser {
@@ -220,11 +252,31 @@ function useResource<T>(token: string, path: string) {
 
 function App() {
   const [session, setSession] = useState<Session | null>(readSession)
+  const role = session?.user.role
 
   useEffect(() => {
     if (session) sessionStorage.setItem('onepass-dashboard-session', JSON.stringify(session))
     else sessionStorage.removeItem('onepass-dashboard-session')
   }, [session])
+
+  useEffect(() => {
+    const isAdmin = role === 'admin'
+    const isFacility = role === 'facility'
+    document.title = isAdmin
+      ? 'OnePass Admin Center'
+      : isFacility
+        ? 'OnePass Facility Center'
+        : 'OnePass Operations Center'
+
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (favicon) {
+      favicon.href = isAdmin
+        ? '/favicon-admin.svg'
+        : isFacility
+          ? '/favicon-facility.svg'
+          : '/favicon.svg'
+    }
+  }, [role])
 
   const home = session?.user.role === 'admin' ? '/admin' : '/facility'
   function logout() {
@@ -259,6 +311,8 @@ function App() {
         <Route path="/facility" element={<RoleGate session={session} role="facility"><DashboardLayout session={session!} onLogout={logout} /></RoleGate>}>
           <Route index element={<FacilityOverview token={session?.token || ''} />} />
           <Route path="facilities" element={<FacilityList token={session?.token || ''} />} />
+          <Route path="qr-codes" element={<FacilityQrManager token={session?.token || ''} />} />
+          <Route path="qr-codes/:facilityId" element={<FacilityQrDetail token={session?.token || ''} />} />
           <Route path="facilities/:facilityId/accesses" element={<FacilityHistory token={session?.token || ''} />} />
           <Route path="profile" element={<AccountSettings token={session?.token || ''} onProfileUpdated={updateSessionProfile} onLogout={logout} />} />
         </Route>
@@ -280,6 +334,7 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
   const [email, setEmail] = useState(signupNotice?.email || localStorage.getItem(REMEMBER_EMAIL_KEY) || '')
   const [rememberEmail, setRememberEmail] = useState(Boolean(localStorage.getItem(REMEMBER_EMAIL_KEY)))
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [dataMode, setDataMode] = useState<'demo' | 'live'>(
     sessionStorage.getItem(DATA_MODE_KEY) === 'live' ? 'live' : 'demo'
   )
@@ -319,39 +374,54 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
   }
 
   return (
-    <main className="login-page">
-      <section className="login-card">
+    <main className="login-page dashboard-login-page">
+      <section className="login-card dashboard-login-card">
         <div className="brand-lockup">
-          <div className="brand-mark"><span>1</span></div>
-          <div><strong>onepass</strong><small>CONTROL CENTER</small></div>
+          <OnePassBrandMark className="dashboard-login-mark" />
+          <div><strong>OnePass</strong><small>CONTROL CENTER</small></div>
         </div>
-        <div className="login-copy">
+        <div className="login-copy dashboard-login-copy">
           <p className="eyebrow">WELCOME BACK</p>
           <h1>Your operations,<br /><span>in one place.</span></h1>
           <p>Sign in with your admin or facility account to manage OnePass.</p>
         </div>
-        <form className="login-form" onSubmit={submit}>
+        <form className="login-form dashboard-login-form" onSubmit={submit}>
           {signupNotice?.accountCreated && <div className="success-message" role="status">Account verified. Sign in with your new credentials.</div>}
           {signupNotice?.passwordReset && <div className="success-message" role="status">Password reset successfully. Sign in with your new password.</div>}
           <label htmlFor="email">Email address</label>
-          <input id="email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" />
+          <div className="dashboard-auth-input">
+            <Mail size={17} aria-hidden="true" />
+            <input id="email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" />
+          </div>
           <div className="password-label-row"><label htmlFor="password">Password</label><NavLink to="/forgot-password">Forgot password?</NavLink></div>
-          <input id="password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
+          <div className="dashboard-auth-input">
+            <LockKeyhole size={17} aria-hidden="true" />
+            <input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" />
+            <button
+              className="dashboard-password-toggle"
+              type="button"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((value) => !value)}
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
           <label className="remember-email"><input type="checkbox" checked={rememberEmail} onChange={(event) => { setRememberEmail(event.target.checked); if (!event.target.checked) localStorage.removeItem(REMEMBER_EMAIL_KEY) }} /> Remember my email on this device</label>
-          <fieldset className="data-mode-selector">
+          <fieldset className="data-mode-selector dashboard-data-mode">
             <legend>Dashboard data</legend>
             <label><input type="radio" name="dashboard-data-mode" checked={dataMode === 'demo'} onChange={() => setDataMode('demo')} /><span><b>Sample data</b><small>Use isolated demo records for dashboard screens.</small></span></label>
             <label><input type="radio" name="dashboard-data-mode" checked={dataMode === 'live'} onChange={() => setDataMode('live')} /><span><b>Live OnePass data</b><small>Load records from the existing backend.</small></span></label>
           </fieldset>
           {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="button button-primary login-submit" type="submit" disabled={loading}>
+          <button className="button button-primary login-submit dashboard-login-submit" type="submit" disabled={loading}>
             {loading ? 'Signing in…' : 'Sign in'} <ChevronRight size={17} />
           </button>
         </form>
         <div className="login-create">Don’t have a dashboard account? <NavLink to="/register">Create account</NavLink></div>
         <div className="login-foot"><ShieldCheck size={15} /> Secure access for OnePass teams</div>
       </section>
-      <aside className="login-aside">
+      <aside className="login-aside dashboard-login-aside">
         <div className="aside-orbit orbit-one" /><div className="aside-orbit orbit-two" />
         <div className="aside-content">
           <span className="aside-label">THE ONEPASS NETWORK</span>
@@ -435,8 +505,8 @@ function ForgotPasswordPage() {
     <main className="login-page">
       <section className="login-card">
         <NavLink to="/login" className="brand-lockup">
-          <div className="brand-mark"><span>1</span></div>
-          <div><strong>onepass</strong><small>CONTROL CENTER</small></div>
+          <OnePassBrandMark />
+          <div><strong>OnePass</strong><small>CONTROL CENTER</small></div>
         </NavLink>
         <div className="login-copy">
           <p className="eyebrow">{step === 'email' ? 'ACCOUNT RECOVERY' : 'RESET PASSWORD'}</p>
@@ -550,8 +620,8 @@ function RegisterPage() {
     <main className="login-page">
       <section className="login-card register-card">
         <NavLink to="/login" className="brand-lockup">
-          <div className="brand-mark"><span>1</span></div>
-          <div><strong>onepass</strong><small>CONTROL CENTER</small></div>
+          <OnePassBrandMark />
+          <div><strong>OnePass</strong><small>CONTROL CENTER</small></div>
         </NavLink>
         <div className="login-copy register-copy">
           <p className="eyebrow">{step === 'details' ? 'GET STARTED' : 'EMAIL VERIFICATION'}</p>
@@ -612,6 +682,197 @@ function RegisterPage() {
   )
 }
 
+interface AssistantMessage {
+  role: 'assistant' | 'user'
+  text: string
+}
+
+interface AssistantChatRecord {
+  id: string
+  title: string
+  createdAt: string
+  messages: AssistantMessage[]
+}
+
+function AssistantWidget({ session }: { session: Session }) {
+  const [open, setOpen] = useState(false)
+  const [question, setQuestion] = useState('')
+  const [sending, setSending] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null)
+  const [chatHistory, setChatHistory] = useState<AssistantChatRecord[]>([])
+  const [suggestions, setSuggestions] = useState<string[]>([
+    'What can you help with?',
+    'How do I use the dashboard?',
+    'Give me a productivity tip',
+  ])
+  const historyKey = `onepass-ai-history-${session.user.id}`
+  const welcomeMessage = (): AssistantMessage => ({
+    role: 'assistant',
+    text: 'Hi! Ask me about OnePass or any general question.',
+  })
+  const [messages, setMessages] = useState<AssistantMessage[]>([
+    welcomeMessage(),
+  ])
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(historyKey)
+      if (saved) setChatHistory(JSON.parse(saved) as AssistantChatRecord[])
+    } catch {
+      setChatHistory([])
+    }
+  }, [historyKey])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, open, historyOpen, selectedHistoryId])
+
+  function saveHistory(history: AssistantChatRecord[]) {
+    setChatHistory(history)
+    localStorage.setItem(historyKey, JSON.stringify(history))
+  }
+
+  function endChat() {
+    if (messages.some((message) => message.role === 'user')) {
+      const firstQuestion = messages.find((message) => message.role === 'user')?.text || 'Conversation'
+      const titleText = firstQuestion.replace(/\s+/g, ' ').slice(0, 44)
+      const record: AssistantChatRecord = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        title: titleText.length < firstQuestion.length ? `${titleText}…` : titleText,
+        createdAt: new Date().toISOString(),
+        messages,
+      }
+      saveHistory([record, ...chatHistory].slice(0, 30))
+    }
+    setMessages([welcomeMessage()])
+    setQuestion('')
+    setHistoryOpen(false)
+    setSelectedHistoryId(null)
+    setSuggestions([
+      'What can you help with?',
+      'How do I use the dashboard?',
+      'Give me a productivity tip',
+    ])
+  }
+
+  function closeChat() {
+    endChat()
+    setOpen(false)
+  }
+
+  async function ask(text: string) {
+    const trimmed = text.trim()
+    if (!trimmed || sending) return
+    setMessages((current) => [...current, { role: 'user', text: trimmed }])
+    setQuestion('')
+    setSending(true)
+    setSuggestions([])
+    try {
+      const response = await fetch(`${API_BASE}/assistant/query`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ question: trimmed }),
+      })
+      const result = await response.json().catch(() => null) as {
+        success?: boolean
+        message?: string
+        data?: { answer: string; suggestions?: string[] }
+      } | null
+      if (!response.ok || !result?.success || !result.data) {
+        throw new Error(result?.message || 'The assistant could not answer that question.')
+      }
+      setMessages((current) => [...current, { role: 'assistant', text: result.data!.answer }])
+      setSuggestions(result.data.suggestions || [])
+    } catch (cause) {
+      setMessages((current) => [...current, {
+        role: 'assistant',
+        text: cause instanceof Error ? cause.message : 'The assistant is unavailable right now.',
+      }])
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className={`assistant-widget${open ? ' open' : ''}`}>
+      {open && (
+        <section className="assistant-panel" aria-label="AI assistant">
+          <header className="assistant-header">
+            <div className="assistant-title"><span className="assistant-avatar"><Bot size={18} /></span><div><b>OnePass AI</b><small>General & dashboard assistant</small></div></div>
+            <div className="assistant-header-actions">
+              <button type="button" className="assistant-history-button" onClick={() => { setHistoryOpen(true); setSelectedHistoryId(null) }} aria-label="Open chat history">History</button>
+              <button type="button" className="assistant-end-button" onClick={endChat}>End chat</button>
+              <button type="button" className="icon-button" onClick={closeChat} aria-label="Close AI assistant"><X size={17} /></button>
+            </div>
+          </header>
+          {historyOpen ? (
+            <div className="assistant-history-view">
+              <div className="assistant-history-toolbar">
+                <button type="button" onClick={() => selectedHistoryId ? setSelectedHistoryId(null) : setHistoryOpen(false)}>
+                  ← {selectedHistoryId ? 'Back' : 'Current chat'}
+                </button>
+                <b>{selectedHistoryId ? 'Saved conversation' : 'Chat history'}</b>
+                <span />
+              </div>
+              <div className="assistant-history-content">
+                {selectedHistoryId ? (() => {
+                  const chat = chatHistory.find((item) => item.id === selectedHistoryId)
+                  return chat ? <>
+                    <div className="assistant-readonly-badge">READ-ONLY CONVERSATION</div>
+                    {chat.messages.map((message, index) => (
+                      <div key={`${message.role}-${index}`} className={`assistant-message ${message.role}`}>{message.text}</div>
+                    ))}
+                  </> : <p>No conversation found.</p>
+                })() : chatHistory.length ? chatHistory.map((chat) => (
+                  <button type="button" className="assistant-history-item" key={chat.id} onClick={() => setSelectedHistoryId(chat.id)}>
+                    <b>{chat.title}</b>
+                    <small>{new Date(chat.createdAt).toLocaleString()} · {chat.messages.length} messages</small>
+                  </button>
+                )) : (
+                  <div className="assistant-history-empty"><b>No saved conversations</b><p>End or close a chat and it will appear here.</p></div>
+                )}
+              </div>
+            </div>
+          ) : <>
+            <div className="assistant-messages" aria-live="polite">
+              {messages.map((message, index) => (
+                <div key={`${message.role}-${index}`} className={`assistant-message ${message.role}`}>{message.text}</div>
+              ))}
+              {sending && <div className="assistant-message assistant-thinking"><span /><span /><span /></div>}
+              <div ref={messagesEndRef} />
+            </div>
+            {suggestions.length > 0 && (
+              <div className="assistant-suggestions" aria-label="Suggested questions">
+                {suggestions.map((suggestion) => (
+                  <button type="button" key={suggestion} onClick={() => ask(suggestion)} disabled={sending}>{suggestion}</button>
+                ))}
+              </div>
+            )}
+            <form className="assistant-form" onSubmit={(event) => { event.preventDefault(); ask(question) }}>
+              <input
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                maxLength={500}
+                placeholder="Ask a question..."
+                aria-label="Question for OnePass AI"
+              />
+              <button type="submit" disabled={sending || !question.trim()} aria-label="Send question"><Send size={16} /></button>
+            </form>
+          </>}
+        </section>
+      )}
+      <button type="button" className="assistant-launcher" onClick={() => open ? closeChat() : setOpen(true)} aria-label={open ? 'Close AI assistant' : 'Open AI assistant'} title="OnePass AI assistant">
+        {open ? <X size={21} /> : <Bot size={21} />}
+      </button>
+    </div>
+  )
+}
+
 function DashboardLayout({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const isAdmin = session.user.role === 'admin'
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem(THEME_MODE_KEY) === 'dark')
@@ -621,38 +882,39 @@ function DashboardLayout({ session, onLogout }: { session: Session; onLogout: ()
   }, [darkMode])
   const navGroups = isAdmin ? [
     { label: 'Workspace', items: [
-      { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
-      { to: '/admin/analytics', label: 'Analytics', icon: Activity },
+      { to: '/admin', label: 'Overview', icon: PanelsTopLeft, end: true },
+      { to: '/admin/analytics', label: 'Analytics', icon: ChartNoAxesCombined },
     ] },
     { label: 'Management', items: [
-      { to: '/admin/users', label: 'Users & accounts', icon: Users },
-      { to: '/admin/approvals', label: 'Facility approvals', icon: Check },
-      { to: '/admin/facilities', label: 'Facilities & venues', icon: Building2 },
+      { to: '/admin/users', label: 'Users & accounts', icon: UsersRound },
+      { to: '/admin/approvals', label: 'Facility approvals', icon: BadgeCheck },
+      { to: '/admin/facilities', label: 'Facilities & venues', icon: Building },
     ] },
     { label: 'Operations', items: [
       { to: '/admin/facility-qr', label: 'Facility QR generator', icon: QrCode },
-      { to: '/admin/access-points', label: 'Access points', icon: QrCode },
-      { to: '/admin/transactions', label: 'Transactions & billing', icon: CreditCard },
+      { to: '/admin/access-points', label: 'Access points', icon: ScanLine },
+      { to: '/admin/transactions', label: 'Transactions & billing', icon: WalletCards },
       { to: '/admin/audit-logs', label: 'Audit logs', icon: ShieldCheck },
     ] },
   ] : [
     { label: 'Workspace', items: [
-      { to: '/facility', label: 'Overview', icon: LayoutDashboard, end: true },
-      { to: '/facility/facilities', label: 'My facilities', icon: Building2 },
+      { to: '/facility', label: 'Overview', icon: PanelsTopLeft, end: true },
+      { to: '/facility/facilities', label: 'My facilities', icon: Building },
+      { to: '/facility/qr-codes', label: 'Access QR codes', icon: QrCode },
     ] },
   ]
   const title = isAdmin ? 'Admin workspace' : 'Facility workspace'
   const location = useLocation()
   const topbarPages = isAdmin ? [
-    { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
-    { to: '/admin/analytics', label: 'Analytics', icon: Activity, end: false },
-    { to: '/admin/users', label: 'Users', icon: Users, end: false },
-    { to: '/admin/facilities', label: 'Facilities', icon: Building2, end: false },
-    { to: '/admin/transactions', label: 'Transactions', icon: CreditCard, end: false },
+    { to: '/admin', label: 'Overview', icon: PanelsTopLeft, end: true },
+    { to: '/admin/analytics', label: 'Analytics', icon: ChartNoAxesCombined, end: false },
+    { to: '/admin/users', label: 'Users', icon: UsersRound, end: false },
+    { to: '/admin/facilities', label: 'Facilities', icon: Building, end: false },
+    { to: '/admin/transactions', label: 'Transactions', icon: WalletCards, end: false },
   ] : [
-    { to: '/facility', label: 'Overview', icon: LayoutDashboard, end: true },
-    { to: '/facility/facilities', label: 'Facilities', icon: Building2, end: false },
-    { to: '/facility/profile', label: 'Profile', icon: Users, end: false },
+    { to: '/facility', label: 'Overview', icon: PanelsTopLeft, end: true },
+    { to: '/facility/facilities', label: 'Facilities', icon: Building, end: false },
+    { to: '/facility/profile', label: 'Profile', icon: CircleUserRound, end: false },
   ]
   const pageLabels: Record<string, string> = {
     '/admin': 'Overview',
@@ -668,22 +930,25 @@ function DashboardLayout({ session, onLogout }: { session: Session; onLogout: ()
     '/admin/profile': 'Profile & Settings',
     '/facility': 'Overview',
     '/facility/facilities': 'My Facilities',
+    '/facility/qr-codes': 'Access QR Codes',
     '/facility/profile': 'Profile & Settings',
   }
-  const currentPage = location.pathname.startsWith('/facility/facilities/')
-    ? 'Facility Access History'
-    : pageLabels[location.pathname] || title
+  const currentPage = location.pathname.startsWith('/facility/qr-codes/')
+    ? 'Facility Access QR'
+    : location.pathname.startsWith('/facility/facilities/')
+      ? 'Facility Access History'
+      : pageLabels[location.pathname] || title
   const initial = session.user.fullName?.trim().charAt(0).toUpperCase() || 'U'
 
   return (
     <div className={`dashboard-app${darkMode ? ' dark-mode' : ''}`}>
       <aside className="sidebar">
         <NavLink to={isAdmin ? '/admin' : '/facility'} className="sidebar-brand">
-          <div className="brand-mark"><span>1</span></div><strong>onepass</strong>
+          <OnePassBrandMark /><strong>OnePass</strong>
         </NavLink>
         <div className="workspace-label">WORKSPACE</div>
         <div className="workspace-switch"><span className={`workspace-icon ${isAdmin ? 'admin-icon' : ''}`}>{isAdmin ? <ShieldCheck size={17} /> : <Building2 size={17} />}</span><span><b>{title}</b><small>{isAdmin ? 'Full platform access' : 'Your locations'}</small></span></div>
-        <nav className="side-nav" aria-label="Main navigation">
+        <nav className={`side-nav${navGroups.length < 2 ? ' side-nav-top' : ''}`} aria-label="Main navigation">
           {navGroups.map((group) => <div className="nav-group" key={group.label}>
             <span className="nav-section">{group.label}</span>
             {group.items.map(({ to, label, icon: Icon, end }) => (
@@ -694,7 +959,6 @@ function DashboardLayout({ session, onLogout }: { session: Session; onLogout: ()
           </div>)}
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-note"><span className="help-icon"><CircleHelp size={17} /></span><span><b>Need a hand?</b><small>Contact your OnePass team.</small></span></div>
           <div className="profile-row">
             <NavLink className="profile-link" to={`${isAdmin ? '/admin' : '/facility'}/profile`} title="Profile and account settings" aria-label="Open profile and account settings">
               <span className="avatar">{initial}</span>
@@ -730,6 +994,7 @@ function DashboardLayout({ session, onLogout }: { session: Session; onLogout: ()
         </header>
         <main className="page-content"><Outlet /></main>
         <footer className="page-footer"><span>© {CURRENT_YEAR} OnePass</span><span>Control center <i /> Secure dashboard</span></footer>
+        <AssistantWidget session={session} />
       </div>
     </div>
   )
@@ -1910,7 +2175,7 @@ function FacilityOverview({ token }: { token: string }) {
       <StatCard label="My facilities" value={data.overview.facilities} note={`${data.overview.activeFacilities} currently active`} icon={Building2} accent="teal" to="/facility/facilities" />
       <StatCard label="Total check-ins" value={formatNumber(data.overview.totalCheckIns)} note="Across your facilities" icon={QrCode} accent="blue" onClick={() => showRecentAccesses('')} selected={!recentPeriod} />
       <StatCard label="Today's check-ins" value={formatNumber(data.overview.todayCheckIns)} note="Since midnight UTC" icon={Activity} accent="orange" trend="up" onClick={() => showRecentAccesses('today')} selected={recentPeriod === 'today'} />
-      <StatCard label="Active QR codes" value={data.overview.activeQRCodes} note="One per active facility" icon={ShieldCheck} accent="violet" to="/facility/facilities" />
+      <StatCard label="Active QR codes" value={data.overview.activeQRCodes} note="Manage facility access codes" icon={ShieldCheck} accent="violet" to="/facility/qr-codes" />
       <StatCard label="Points used" value={formatNumber(data.overview.pointsUsedAtVisits)} note="Across all check-ins" icon={CreditCard} accent="blue" onClick={() => showRecentAccesses('')} />
     </section>
     <section className="panel recent-panel" id="facility-recent-checkins">
@@ -1918,13 +2183,12 @@ function FacilityOverview({ token }: { token: string }) {
       {recentPeriod === 'today' && <p className="recent-filter-note">Showing today’s check-ins from the latest activity records.</p>}
       {recentAccesses.length ? <AccessTable accesses={recentAccesses} /> : <EmptyState title={recentPeriod === 'today' ? 'No recent check-ins today' : 'No check-ins yet'} message="Check-ins from your facilities will appear here." />}
     </section>
-    <div className="insight-strip"><span className="insight-mark"><QrCode size={18} /></span><p><b>QR tokens are shown only once.</b> Save or print a newly generated code right away. Replacing it immediately invalidates the previous code.</p><span className="insight-tag">SECURE</span></div>
+    <div className="insight-strip"><span className="insight-mark"><QrCode size={18} /></span><p><b>Manage access QR codes by facility.</b> View, download or print each code from the Access QR codes page. Replacing one immediately invalidates the previous code.</p><span className="insight-tag">SECURE</span></div>
   </>
 }
 
 function FacilityList({ token }: { token: string }) {
   const { data, loading, error, reload } = useResource<FacilityOverviewData>(token, '/dashboard/facility/overview')
-  const [selected, setSelected] = useState<FacilityInfo | null>(null)
   const [editing, setEditing] = useState<FacilityInfo | null | undefined>(undefined)
   if (loading) return <LoadingState />
   if (error || !data) return <ErrorState message={error || 'No facility data was returned.'} retry={reload} />
@@ -1941,11 +2205,10 @@ function FacilityList({ token }: { token: string }) {
         <div className="facility-card-actions">
           <NavLink className="button button-outline" to={`/facility/facilities/${facility._id}/accesses`}>Check-ins <ChevronRight size={15} /></NavLink>
           <button className="button button-outline" type="button" onClick={() => setEditing(facility)}><Pencil size={15} /> Edit</button>
-          <button className="button button-primary" type="button" disabled={!facility.accessEnabled || facility.status !== 'active'} onClick={() => setSelected(facility)}><QrCode size={15} /> {facility.activeQr ? 'Replace QR' : 'Create QR'}</button>
+          <NavLink className="button button-primary" to={`/facility/qr-codes/${encodeURIComponent(facility._id)}`}><QrCode size={15} /> {facility.activeQr ? 'View / download QR' : 'Create QR'}</NavLink>
         </div>
         {!facility.accessEnabled && <p className="card-note">QR access is not enabled for this location.</p>}
       </article>)}</div>}
-    {selected && <QrModal token={token} facility={selected} onClose={() => setSelected(null)} onGenerated={reload} />}
     {editing !== undefined && <FacilityEditor token={token} facility={editing} onClose={() => setEditing(undefined)} onSaved={reload} />}
   </>
 }
@@ -2080,47 +2343,209 @@ function FacilityEditor({ token, facility, onClose, onSaved }: { token: string; 
   </div>
 }
 
-function QrModal({ token, facility, onClose, onGenerated }: { token: string; facility: FacilityInfo; onClose: () => void; onGenerated: () => void }) {
-  const [generated, setGenerated] = useState<{ token: string; qr: { createdAt: string } } | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+function FacilityQrManager({ token }: { token: string }) {
+  const { data, loading, error, reload } = useResource<FacilityOverviewData>(
+    token,
+    '/dashboard/facility/overview'
+  )
 
-  async function generate() {
-    if (facility.activeQr && !window.confirm('Replacing this QR code will immediately revoke the existing code. Continue?')) return
-    setLoading(true)
-    setError('')
-    setGenerated(null)
+  if (loading) return <LoadingState />
+  if (error || !data) return <ErrorState message={error || 'No facility data was returned.'} retry={reload} />
+
+  return <>
+    <PageHeading
+      eyebrow="FACILITY ACCESS"
+      title="Access QR codes"
+      description="Choose a facility to view, download or print its active check-in QR."
+    />
+    {!data.facilities.length
+      ? <section className="panel"><EmptyState title="No facilities assigned" message="There are no facilities linked to this account yet." /></section>
+      : <div className="facility-qr-tiles">{data.facilities.map((facility) => (
+        <article className="facility-qr-tile" key={facility._id}>
+          <div className="facility-qr-tile-top">
+            <span className="facility-qr-tile-icon"><Building2 size={20} /></span>
+            <StatusBadge value={facility.status} />
+          </div>
+          <h2>{facility.name}</h2>
+          <p className="facility-qr-tile-location">{facility.city}{facility.address ? ` · ${facility.address}` : ''}</p>
+          <div className="facility-qr-tile-meta">
+            <span>Access QR</span>
+            <StatusBadge value={facility.activeQr ? 'active' : 'not generated'} />
+          </div>
+          <div className="facility-qr-tile-meta">
+            <span>Points per visit</span>
+            <b>{formatNumber(facility.pointsPerVisit || 0)} pts</b>
+          </div>
+          <NavLink className="button button-primary facility-qr-tile-action" to={`/facility/qr-codes/${encodeURIComponent(facility._id)}`}>
+            <QrCode size={16} /> View / download QR <ChevronRight size={16} />
+          </NavLink>
+        </article>
+      ))}</div>}
+  </>
+}
+
+function FacilityQrDetail({ token }: { token: string }) {
+  const { facilityId = '' } = useParams()
+  const { data, loading, error, reload } = useResource<FacilityOverviewData>(
+    token,
+    '/dashboard/facility/overview'
+  )
+
+  if (loading) return <LoadingState />
+  if (error || !data) return <ErrorState message={error || 'No facility data was returned.'} retry={reload} />
+
+  const facility = data.facilities.find((item) => item._id === facilityId)
+  return <>
+    <PageHeading
+      eyebrow="FACILITY ACCESS QR"
+      title={facility?.name || 'Facility not found'}
+      description={facility
+        ? 'View, download, print or manually replace this facility’s access QR.'
+        : 'This facility is not assigned to your account.'}
+      action={<NavLink className="button button-outline" to="/facility/qr-codes"><ChevronLeft size={16} /> All facilities</NavLink>}
+    />
+    {facility
+      ? <FacilityQrPanel token={token} facility={facility} />
+      : <section className="panel"><EmptyState title="Facility unavailable" message="Choose an assigned facility from the access QR list." /></section>}
+  </>
+}
+
+function FacilityQrPanel({ token, facility }: { token: string; facility: FacilityInfo }) {
+  const [page, setPage] = useState(1)
+  const { data, loading, error, reload } = useResource<FacilityQrManagementData>(
+    token,
+    `/facility-qr/${encodeURIComponent(facility._id)}?page=${page}&limit=10`
+  )
+  const qrRef = useRef<HTMLDivElement>(null)
+  const [actionError, setActionError] = useState('')
+  const [message, setMessage] = useState('')
+  const [replacing, setReplacing] = useState(false)
+
+  async function replaceQr() {
+    if (!facility.accessEnabled || facility.status !== 'active') return
+    if (data?.activeQr && !window.confirm(
+      'Replacing this QR code immediately locks the current one. It will no longer be accepted at check-in. Continue?'
+    )) return
+
+    setReplacing(true)
+    setActionError('')
+    setMessage('')
     try {
-      const result = await request<{ token: string; qr: { createdAt: string } }>(token, '/facility-qr/generate', {
+      await request<{ token: string; qr: FacilityQrRecord }>(token, '/facility-qr/generate', {
         method: 'POST',
         body: JSON.stringify({ facilityId: facility._id }),
       })
-      setGenerated(result)
-      onGenerated()
+      setMessage(data?.activeQr
+        ? 'QR replaced. The previous code is locked and can no longer be scanned.'
+        : 'Your new active access QR is ready to print or download.')
+      if (page === 1) reload()
+      else setPage(1)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not generate the QR code.')
+      setActionError(cause instanceof Error ? cause.message : 'Could not replace the facility QR code.')
     } finally {
-      setLoading(false)
+      setReplacing(false)
     }
   }
 
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <section className="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-title">
-      <div className="modal-heading"><div><span className="eyebrow">FACILITY ACCESS</span><h2 id="qr-title">{generated ? 'Your new QR code' : 'Manage access QR'}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
-      <p className="modal-subtitle">{facility.name} · {facility.city}</p>
-      {error && <div className="form-error" role="alert">{error}</div>}
-      {generated ? <div className="qr-result">
-        <div className="qr-print-area"><QRCodeSVG value={generated.token} size={220} level="M" includeMargin /><b>{facility.name}</b><small>OnePass facility access</small></div>
-        <div className="one-time-note"><ShieldCheck size={17} /><span><b>Save this code now.</b> The token is not stored in readable form and cannot be shown again after you close this window.</span></div>
-        <code className="token-display">{generated.token}</code>
-        <button className="button button-primary full-button" onClick={() => window.print()}><QrCode size={16} /> Print this QR code</button>
-      </div> : <div className="qr-intro">
-        <div className="qr-placeholder"><QrCode size={35} /></div>
-        <p>{facility.activeQr ? 'A QR code is active for this facility. Replace it to generate a new printable code; the current code will stop working immediately.' : 'Generate a secure QR code for users to check in at this facility.'}</p>
-        <button className="button button-primary full-button" onClick={generate} disabled={loading}>{loading ? 'Generating…' : facility.activeQr ? 'Replace active QR code' : 'Generate QR code'} <ChevronRight size={16} /></button>
-      </div>}
-    </section>
-  </div>
+  function downloadQr() {
+    const svg = qrRef.current?.querySelector('svg')
+    if (!svg) {
+      setActionError('The QR image is not available for download. Refresh the page and try again.')
+      return
+    }
+    const source = new XMLSerializer().serializeToString(svg)
+    const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${facility.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-onepass-access-qr.svg`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  if (loading) return <LoadingState />
+  if (error || !data) return <ErrorState message={error || 'No QR history was returned.'} retry={reload} />
+
+  const activeQr = data.activeQr
+  const canReplace = facility.accessEnabled && facility.status === 'active'
+  return <>
+    {actionError && <div className="form-error" role="alert">{actionError}</div>}
+    {message && <div className="success-message" role="status">{message}</div>}
+    <div className="facility-access-qr-grid">
+      <section className="panel facility-access-qr-info">
+        <div className="panel-heading">
+          <div><h2>{facility.name}</h2><p>{facility.city}{facility.address ? ` · ${facility.address}` : ''}</p></div>
+          <StatusBadge value={activeQr ? 'active' : 'not generated'} />
+        </div>
+        {activeQr?.token ? <>
+          <div className="qr-print-area facility-access-qr-print" ref={qrRef}>
+            <QRCodeSVG
+              value={activeQr.token}
+              size={256}
+              level="M"
+              includeMargin
+              title={`${facility.name} active OnePass access QR`}
+            />
+            <b>{facility.name}</b>
+            <small>ONEPASS FACILITY ACCESS · ACTIVE</small>
+            <small>Created {new Date(activeQr.createdAt).toLocaleString()}</small>
+          </div>
+          <div className="facility-access-qr-actions">
+            <button type="button" className="button button-outline" onClick={downloadQr}><Download size={16} /> Download SVG</button>
+            <button type="button" className="button button-primary" onClick={() => window.print()}><QrCode size={16} /> Print QR</button>
+          </div>
+        </> : <div className="facility-qr-legacy-note">
+          <ShieldCheck size={20} />
+          <p>{activeQr
+            ? 'This active code was created before secure QR re-display was enabled. It remains valid, but cannot be rendered or downloaded here. Replace it manually to create a printable code.'
+            : 'No access QR exists for this facility yet. Generate one to enable users to check in.'}</p>
+        </div>}
+        {!canReplace && <div className="facility-qr-legacy-note facility-qr-unavailable-note">
+          <LockKeyhole size={18} /><p>QR generation is unavailable while facility access is disabled or this facility is inactive.</p>
+        </div>}
+        <button
+          type="button"
+          className="button button-primary facility-access-replace"
+          onClick={replaceQr}
+          disabled={replacing || !canReplace}
+        >
+          <QrCode size={16} />
+          {replacing
+            ? 'Replacing…'
+            : activeQr
+              ? activeQr.token ? 'Replace active QR' : 'Replace to view / download'
+              : 'Generate access QR'}
+          <ChevronRight size={16} />
+        </button>
+        <div className="facility-access-qr-meta">
+          <div><span>Points per visit</span><b>{formatNumber(facility.pointsPerVisit || 0)} pts</b></div>
+          <p>Access scans use this facility’s existing check-in and points rules.</p>
+        </div>
+      </section>
+
+      <section className="panel facility-access-history">
+        <div className="panel-heading"><div><h2>QR history</h2><p>Previous codes are permanently locked after replacement.</p></div><span className="history-count">{data.history.pagination.total}</span></div>
+        {data.history.items.length ? <ol className="facility-qr-history-list">
+          {data.history.items.map((record) => <li key={record.id} className={record.status === 'active' ? 'history-active' : 'history-locked'}>
+            <span className="history-status-icon">{record.status === 'active' ? <Check size={15} /> : <LockKeyhole size={14} />}</span>
+            <div className="facility-qr-history-copy">
+              <div><b>{record.status === 'active' ? 'Current active QR' : `QR ${record.status}`}</b><StatusBadge value={record.status} /></div>
+              <small>{new Date(record.createdAt).toLocaleString()}</small>
+              {record.status !== 'active' && <span className="history-locked-note">Locked · cannot be scanned</span>}
+              {record.status === 'active' && !activeQr?.token && <span className="history-locked-note">Active · re-display unavailable</span>}
+            </div>
+          </li>)}
+        </ol> : <EmptyState title="No QR history" message="Generated access codes will appear here." />}
+        {data.history.pagination.totalPages > 1 && <div className="facility-qr-history-pager">
+          <button type="button" className="button button-outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Newer</button>
+          <span>Page {page} of {data.history.pagination.totalPages}</span>
+          <button type="button" className="button button-outline" disabled={page >= data.history.pagination.totalPages} onClick={() => setPage((value) => value + 1)}>Older</button>
+        </div>}
+      </section>
+    </div>
+  </>
 }
 
 function FacilityHistory({ token }: { token: string }) {
