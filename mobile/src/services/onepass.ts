@@ -256,12 +256,15 @@ export async function getFacilities(options: {
   return response.data;
 }
 
-export async function getAllFacilities() {
-  const firstPage = await getFacilities({ page: 1, limit: 50 });
+export async function getAllFacilities(options: {
+  search?: string;
+  category?: string;
+} = {}) {
+  const firstPage = await getFacilities({ ...options, page: 1, limit: 50 });
   const facilities = [...firstPage.facilities];
 
   for (let page = 2; page <= firstPage.pagination.pages; page += 1) {
-    const result = await getFacilities({ page, limit: 50 });
+    const result = await getFacilities({ ...options, page, limit: 50 });
     facilities.push(...result.facilities);
   }
 

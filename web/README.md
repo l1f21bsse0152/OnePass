@@ -27,6 +27,7 @@ Admins can request a login-email change from Profile & settings. The current pas
 
 - Admin: platform overview, analytics, user directory, facility approvals and directory, transactions, and access activity.
 - Facility: owned facility overview, check-in history, and QR-code generation.
+- Facility accounts can prefill the Add facility form from searchable PDFs with labeled facility details. Extracted values remain editable and require review before submission; scanned PDFs are unsupported, and uploaded files are processed temporarily rather than stored.
 - Both dashboard roles can open profile and account settings from the sidebar.
 - Facility QR tokens are stored as hashes and are returned only once. Download or print a newly generated QR immediately; replacing it revokes the existing code.
 

@@ -9,11 +9,13 @@ import {
   getAdminAccesses,
   getFacilityDashboard,
   getFacilityAccesses,
+  extractFacilityKyc,
   createFacility,
   updateFacility,
   updateFacilityStatus
 } from "../controllers/dashboard.controller.js";
 import { protect, requireRole } from "../middleware/auth.middleware.js";
+import { facilityKycUpload } from "../middleware/facility-kyc-upload.middleware.js";
 
 const router = express.Router();
 
@@ -65,6 +67,13 @@ router.get(
   protect,
   requireRole("facility"),
   getFacilityDashboard
+);
+router.post(
+  "/facility/facilities/kyc-extract",
+  protect,
+  requireRole("facility"),
+  facilityKycUpload,
+  extractFacilityKyc
 );
 router.post(
   "/facility/facilities",

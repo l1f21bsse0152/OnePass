@@ -101,6 +101,21 @@ interface FacilityInfo {
   activeQr?: { id: string; createdAt: string } | null
 }
 
+interface FacilityKycDraft {
+  name?: string
+  description?: string
+  category?: string
+  address?: string
+  city?: string
+  pointsPerVisit?: number
+  pointsPerHour?: number
+  capacityLimit?: number
+  latitude?: number
+  longitude?: number
+  amenities?: string[]
+  timeZone?: string
+}
+
 interface AccessInfo {
   _id: string
   traveler?: { fullName: string; email: string } | null
@@ -145,7 +160,7 @@ const THEME_MODE_KEY = 'onepass-dashboard-theme'
 async function request<T>(token: string, path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${token}`)
-  if (init?.body && !headers.has('Content-Type')) {
+  if (init?.body && !headers.has('Content-Type') && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json')
   }
 
@@ -2256,9 +2271,61 @@ function FacilityEditor({ token, facility, onClose, onSaved }: { token: string; 
   )
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [kycLoading, setKycLoading] = useState(false)
+  const [kycMessage, setKycMessage] = useState('')
 
   function updateField(field: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [field]: value }))
+  }
+
+  async function fillFromKyc(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    setKycMessage('')
+    if (!file) return
+
+    if (sessionStorage.getItem(DATA_MODE_KEY) === 'demo') {
+      setKycMessage('Switch to Live OnePass data before processing a KYC document.')
+      return
+    }
+
+    if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) {
+      setKycMessage('Choose a PDF document that is 10 MB or smaller.')
+      return
+    }
+
+    const body = new FormData()
+    body.append('document', file)
+    setKycLoading(true)
+    try {
+      const result = await request<{ fields: FacilityKycDraft }>(
+        token,
+        '/dashboard/facility/facilities/kyc-extract',
+        { method: 'POST', body }
+      )
+      const fields = result.fields
+      setForm((current) => ({
+        ...current,
+        name: fields.name ?? current.name,
+        description: fields.description ?? current.description,
+        category: fields.category ?? current.category,
+        address: fields.address ?? current.address,
+        city: fields.city ?? current.city,
+        pointsPerVisit: fields.pointsPerVisit === undefined ? current.pointsPerVisit : String(fields.pointsPerVisit),
+        pointsPerHour: fields.pointsPerHour === undefined ? current.pointsPerHour : String(fields.pointsPerHour),
+        capacityLimit: fields.capacityLimit === undefined ? current.capacityLimit : String(fields.capacityLimit),
+        latitude: fields.latitude === undefined ? current.latitude : String(fields.latitude),
+        longitude: fields.longitude === undefined ? current.longitude : String(fields.longitude),
+        amenities: fields.amenities?.join(', ') ?? current.amenities,
+        timeZone: fields.timeZone ?? current.timeZone,
+      }))
+      setKycMessage('Details filled from the PDF. Review and edit every field before submitting.')
+    } catch (cause) {
+      setKycMessage(cause instanceof Error ? cause.message : 'Unable to extract facility details.')
+    } finally {
+      setKycLoading(false)
+    }
   }
 
   function toggleMethod(method: string) {
@@ -2319,6 +2386,13 @@ function FacilityEditor({ token, facility, onClose, onSaved }: { token: string; 
       <p className="modal-subtitle">{facility ? 'Changes to facility access and listing details are saved to your account.' : 'New facilities are submitted to OnePass for admin review.'}</p>
       <form className="editor-form" onSubmit={submit}>
         <div className="editor-grid">
+          {!facility && <div className="editor-full facility-kyc-upload">
+            <label htmlFor="facility-kyc-document">Fill from a KYC PDF</label>
+            <input id="facility-kyc-document" type="file" accept="application/pdf,.pdf" disabled={kycLoading} onChange={fillFromKyc} />
+            <small>Searchable PDFs with labeled facility details only. Scanned PDFs are not supported. The file is processed temporarily and discarded; extracted values remain editable.</small>
+            {kycLoading && <span role="status">Reading PDF…</span>}
+            {kycMessage && <span className="facility-kyc-message" role="status">{kycMessage}</span>}
+          </div>}
           <label>Facility name<input required maxLength={120} value={form.name} onChange={(event) => updateField('name', event.target.value)} /></label>
           <label>Category<input required value={form.category} onChange={(event) => updateField('category', event.target.value)} placeholder="Gym, library, pool…" /></label>
           <label>City<input required value={form.city} onChange={(event) => updateField('city', event.target.value)} /></label>

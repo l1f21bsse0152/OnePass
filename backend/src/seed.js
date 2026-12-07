@@ -158,6 +158,146 @@ const SAMPLE_FACILITIES = [
     latitude: 31.5328836,
     longitude: 74.364082,
     status: "active"
+  },
+  {
+    name: "Margalla Active Studio",
+    category: "fitness",
+    city: "Islamabad",
+    address: "Jinnah Super Market, F-7 Markaz, Islamabad",
+    description: "Directory listing for a neighborhood fitness and training studio.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Capital Reading Lounge",
+    category: "libraries",
+    city: "Islamabad",
+    address: "Blue Area, Islamabad",
+    description: "Directory listing for a quiet reading and study space.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "F-10 Wellness House",
+    category: "lifestyle",
+    city: "Islamabad",
+    address: "F-10 Markaz, Islamabad",
+    description: "Directory listing for a wellness and relaxation studio.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Seaview Strength Club",
+    category: "fitness",
+    city: "Karachi",
+    address: "Clifton Block 4, Karachi",
+    description: "Directory listing for a strength and conditioning gym.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Karachi CoWork Commons",
+    category: "workspaces",
+    city: "Karachi",
+    address: "Shahrah-e-Faisal, Karachi",
+    description: "Directory listing for flexible desks and shared meeting rooms.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Harbor Wellness Studio",
+    category: "lifestyle",
+    city: "Karachi",
+    address: "DHA Phase 6, Karachi",
+    description: "Directory listing for a wellness and movement studio.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Multan Fitness Works",
+    category: "fitness",
+    city: "Multan",
+    address: "Bosan Road, Multan",
+    description: "Directory listing for a local fitness and training gym.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Chenab Study Commons",
+    category: "libraries",
+    city: "Multan",
+    address: "Gulgasht Colony, Multan",
+    description: "Directory listing for a community reading and study space.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Pindi Sports and Fitness",
+    category: "fitness",
+    city: "Rawalpindi",
+    address: "Saddar, Rawalpindi",
+    description: "Directory listing for indoor fitness and sports training.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Twin Cities Work Loft",
+    category: "workspaces",
+    city: "Rawalpindi",
+    address: "Bahria Town Phase 7, Rawalpindi",
+    description: "Directory listing for shared work areas and meeting rooms.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Clock Tower Fitness Club",
+    category: "fitness",
+    city: "Faisalabad",
+    address: "D Ground, Faisalabad",
+    description: "Directory listing for a neighborhood fitness club.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Frontier Wellness Studio",
+    category: "lifestyle",
+    city: "Peshawar",
+    address: "University Road, Peshawar",
+    description: "Directory listing for a wellness and movement studio.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Quetta Community Gym",
+    category: "fitness",
+    city: "Quetta",
+    address: "Jinnah Road, Quetta",
+    description: "Directory listing for a community fitness and training gym.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
+  },
+  {
+    name: "Indus Reading Room",
+    category: "libraries",
+    city: "Hyderabad",
+    address: "Latifabad Unit 7, Hyderabad",
+    description: "Directory listing for a quiet reading and study space.",
+    accessEnabled: false,
+    pointsPerVisit: 0,
+    status: "active"
   }
 ];
 

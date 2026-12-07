@@ -24,7 +24,7 @@ import { useTheme } from '../context/ThemeContext';
 import type { MainTabParamList } from '../navigation/MainTabParamList';
 import type { RootStackParamList } from '../navigation/RootStackParamList';
 import {
-  getFacilities,
+  getAllFacilities,
   type Facility,
 } from '../services/onepass';
 
@@ -71,11 +71,11 @@ export default function ExploreScreen() {
     setLoading(true);
     setError(null);
     try {
-      const result = await getFacilities({
+      const result = await getAllFacilities({
         search: search.trim(),
         category: selectedCategory,
       });
-      setFacilities(result.facilities);
+      setFacilities(result);
     } catch (requestError) {
       setError(
         requestError instanceof Error

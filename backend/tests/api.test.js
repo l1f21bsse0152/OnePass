@@ -254,6 +254,48 @@ describe("OnePass Backend API Suite (Sprint 1)", () => {
       assert.equal(facilityResponse.status, 403);
     });
 
+    it("Facility KYC extraction requires a facility account", async () => {
+      const adminToken = jwt.sign(
+        { role: "admin" },
+        jwtSecret,
+        { subject: "64b000000000000000000002" }
+      );
+      const response = await fetch(
+        `${baseUrl}/api/dashboard/facility/facilities/kyc-extract`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${adminToken}` }
+        }
+      );
+
+      assert.equal(response.status, 403);
+    });
+
+    it("Facility KYC extraction rejects non-PDF content", async () => {
+      const facilityToken = jwt.sign(
+        { role: "facility" },
+        jwtSecret,
+        { subject: "64b000000000000000000001" }
+      );
+      const form = new FormData();
+      form.append(
+        "document",
+        new Blob(["not a PDF"], { type: "application/pdf" }),
+        "facility.pdf"
+      );
+      const response = await fetch(
+        `${baseUrl}/api/dashboard/facility/facilities/kyc-extract`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${facilityToken}` },
+          body: form
+        }
+      );
+
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).message, "Upload a valid PDF document.");
+    });
+
     it("Facility dashboard validates a facility ID before querying records", async () => {
       const facilityToken = jwt.sign(
         { role: "facility" },

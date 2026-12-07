@@ -12,6 +12,10 @@ import {
   updateAdminFacilityStatus,
   updateOwnedFacility
 } from "../services/dashboard.service.js";
+import {
+  extractFacilityDraftFromPdf,
+  FacilityKycError
+} from "../services/facility-kyc.service.js";
 
 const sendDashboardError = (res, error, context) => {
   if (error instanceof DashboardError) {
@@ -114,6 +118,25 @@ export const createFacility = async (req, res) => {
     });
   } catch (error) {
     return sendDashboardError(res, error, "Facility creation error");
+  }
+};
+
+export const extractFacilityKyc = async (req, res) => {
+  try {
+    const data = await extractFacilityDraftFromPdf(req.file.buffer);
+    return res.status(200).json({
+      success: true,
+      message: "Facility details extracted. Review and edit them before submitting.",
+      data
+    });
+  } catch (error) {
+    if (error instanceof FacilityKycError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message
+      });
+    }
+    return sendDashboardError(res, error, "Facility KYC extraction error");
   }
 };
 

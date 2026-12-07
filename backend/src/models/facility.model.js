@@ -175,7 +175,10 @@ const facilitySchema = new mongoose.Schema(
     capacityLimit: {
       type: Number,
       min: 1,
-      validate: Number.isSafeInteger,
+      validate: {
+        validator: (value) => value === null || Number.isSafeInteger(value),
+        message: "Capacity limit must be a positive whole number."
+      },
       default: null
     },
 
